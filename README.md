@@ -28,11 +28,13 @@ Vous trouverez en pièce jointe une courte démonstration de l'état actuel du p
 - [Limites connues et pistes d'amélioration](#limites-connues-et-pistes-damélioration)
 
 ## Architecture
-
+découpagePDF
 ```
 project/
 │
 ├── data/                     # PDF source à traiter
+├── découpagePDF/             # Contennant donc les pdf decouper en deux pages deux page chacun
+├── templates/                # Contennant donc le fichier index.hmtl pour notre frontend
 ├── output/                   # dataset.csv, dataset.xlsx, fichier de progression
 ├── logs/                     # pipeline.log, invalid_entries.json
 ├── cache/                    # cache disque des réponses LLM (clé = hash du bloc)
