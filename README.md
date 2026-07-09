@@ -12,7 +12,9 @@ PDF / texte brut
    → validation automatique (Pydantic + règles métier)
    → dataset.csv / dataset.xlsx
 ```
-
+## **Démonstration**
+Vous trouverez en pièce jointe une courte démonstration de l'état actuel du projet. Elle présente les résultats obtenus avec la première version de notre pipeline d'extraction.
+![Démonstration du pipeline](image/demo.gif)
 ## Sommaire
 
 - [Architecture](#architecture)
