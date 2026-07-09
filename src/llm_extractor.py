@@ -28,7 +28,7 @@ from pydantic import ValidationError
 
 from config import LLMProviderConfig, settings
 from src.cache import ExtractionCache
-from src.models import LLMExtractionResult, SenseEntry
+from src.models import SenseEntry
 from src.pdf_extractor import LexicalBlock
 
 logger = logging.getLogger("llm_extractor")
@@ -230,9 +230,20 @@ class LexicalLLMExtractor:
 
     def extract_block(self, block: LexicalBlock) -> List[SenseEntry]:
         """
-        Retourne la liste des SenseEntry extraites d'un bloc, en utilisant
-        le cache si disponible. Lève une exception après épuisement des
-        retries si l'appel LLM échoue, ou si le JSON reste invalide.
+        Retourne la liste des SenseEntry valides extraites d'un bloc, en
+        utilisant le cache si disponible.
+
+        Important : la validation est faite SENS PAR SENS. Si le LLM
+        retourne 5 sens dont 1 est mal formé, on récupère quand même les
+        4 sens valides au lieu de perdre tout le bloc. Les sens rejetés
+        sont journalisés (voir _to_senses) pour permettre un diagnostic,
+        mais ne provoquent plus de retry ni de perte du bloc entier.
+
+        Seules les erreurs de bas niveau (réseau, JSON totalement
+        illisible) déclenchent un retry ; une réponse JSON valide dont
+        certains sens sont mal formés est traitée immédiatement, sans
+        retry, car reformuler la même requête ne change généralement pas
+        le comportement du modèle sur ce point précis.
         """
         cache_key = self.cache.make_key(
             self.provider_name, self.config.model, PROMPT_VERSION, block.raw_text
@@ -253,23 +264,19 @@ class LexicalLLMExtractor:
             try:
                 raw = self.client.complete(SYSTEM_PROMPT, user_prompt)
                 parsed = _extract_json(raw)
-                senses = self._to_senses(parsed, block)  # valide via Pydantic
-                self.cache.set(cache_key, parsed)
-                if self.request_delay:
-                    time.sleep(self.request_delay)
-                return senses
-            except (json.JSONDecodeError, ValidationError) as exc:
-                # Erreur de format : on retente avec le même prompt (le
-                # modèle peut avoir une sortie non déterministe), mais on
-                # ne boucle pas indéfiniment.
+            except json.JSONDecodeError as exc:
+                # JSON totalement illisible : ça vaut la peine de retenter,
+                # le modèle peut produire une sortie différente.
                 last_exc = exc
                 logger.warning(
-                    "Bloc %s: réponse LLM invalide (tentative %d/%d): %s",
+                    "Bloc %s: JSON illisible (tentative %d/%d): %s",
                     block.block_id,
                     attempt,
                     self.max_retries,
                     exc,
                 )
+                time.sleep(self.retry_backoff * (2 ** (attempt - 1)))
+                continue
             except Exception as exc:  # erreurs réseau / API / rate limit
                 last_exc = exc
                 logger.warning(
@@ -279,18 +286,53 @@ class LexicalLLMExtractor:
                     self.max_retries,
                     exc,
                 )
-            sleep_time = self.retry_backoff * (2 ** (attempt - 1))
-            time.sleep(sleep_time)
+                time.sleep(self.retry_backoff * (2 ** (attempt - 1)))
+                continue
+
+            # JSON valide obtenu : on cache le brut (même si certains sens
+            # sont mal formés, ça évite de repayer l'appel) puis on
+            # valide sens par sens sans retry.
+            self.cache.set(cache_key, parsed)
+            senses = self._to_senses(parsed, block)
+            if self.request_delay:
+                time.sleep(self.request_delay)
+            return senses
 
         raise RuntimeError(
             f"Échec définitif d'extraction du bloc {block.block_id} "
-            f"après {self.max_retries} tentatives: {last_exc}"
+            f"après {self.max_retries} tentatives (erreur réseau/JSON): {last_exc}"
         )
 
     @staticmethod
     def _to_senses(parsed: dict, block: LexicalBlock) -> List[SenseEntry]:
-        result = LLMExtractionResult.model_validate(parsed)
-        for s in result.senses:
-            if s.source_page is None:
-                s.source_page = block.page_number
-        return result.senses
+        """
+        Valide chaque sens individuellement. Un sens mal formé est
+        journalisé et ignoré ; il ne fait pas échouer les autres sens du
+        même bloc.
+        """
+        raw_senses = parsed.get("senses", []) if isinstance(parsed, dict) else []
+        if not isinstance(raw_senses, list):
+            logger.warning(
+                "Bloc %s: champ 'senses' inattendu (type %s), ignoré.",
+                block.block_id,
+                type(raw_senses).__name__,
+            )
+            return []
+
+        valid_senses: List[SenseEntry] = []
+        for i, raw_sense in enumerate(raw_senses):
+            try:
+                entry = SenseEntry.model_validate(raw_sense)
+            except ValidationError as exc:
+                logger.warning(
+                    "Bloc %s: sens #%d rejeté (%s): %s",
+                    block.block_id,
+                    i,
+                    raw_sense.get("lemma", "?") if isinstance(raw_sense, dict) else "?",
+                    exc.errors()[0].get("msg", str(exc)) if exc.errors() else str(exc),
+                )
+                continue
+            if entry.source_page is None:
+                entry.source_page = block.page_number
+            valid_senses.append(entry)
+        return valid_senses

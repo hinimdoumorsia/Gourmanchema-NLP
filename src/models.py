@@ -61,14 +61,25 @@ class SenseEntry(BaseModel):
     def none_to_empty(cls, v):
         return v if v is not None else ""
 
-    @field_validator("type")
+    @model_validator(mode="before")
     @classmethod
-    def valid_type(cls, v: str) -> str:
-        allowed = {"definition", "example"}
-        v = (v or "definition").strip().lower()
-        if v not in allowed:
-            raise ValueError(f"type doit être parmi {allowed}, reçu '{v}'")
-        return v
+    def coerce_type(cls, data):
+        """
+        Le LLM confond parfois 'type' (definition/example) avec une
+        catégorie grammaticale ou stylistique (ex: 'exclamation',
+        'expression', 'idiom'). Plutôt que de rejeter toute l'entrée,
+        on récupère cette valeur dans 'pos' si ce champ est vide, et on
+        force 'type' à 'definition' (ou 'example' si déjà correct).
+        """
+        if isinstance(data, dict):
+            allowed = {"definition", "example"}
+            raw_type = (data.get("type") or "definition")
+            normalized = str(raw_type).strip().lower()
+            if normalized not in allowed:
+                if not (data.get("pos") or "").strip():
+                    data["pos"] = raw_type
+                data["type"] = "definition"
+        return data
 
     @model_validator(mode="after")
     def check_translation_present(self) -> "SenseEntry":
