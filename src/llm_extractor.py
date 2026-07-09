@@ -1,0 +1,296 @@
+"""
+llm_extractor.py
+=================
+Envoie chaque bloc de texte brut (issu de pdf_extractor) à un LLM pour
+le structurer en JSON strict, conforme au schéma models.SenseEntry.
+
+Points clés :
+- Prompt strict interdisant toute invention de traduction.
+- Support multi-fournisseurs : Anthropic (Claude), Groq, Gemini —
+  chacun encapsulé derrière une interface commune `LLMClient`.
+- Cache systématique (via cache.ExtractionCache) pour ne jamais repayer
+  un bloc déjà traité.
+- Retries avec backoff exponentiel sur erreurs réseau / rate limit.
+- Parsing JSON tolérant (extraction du premier bloc JSON valide même si
+  le modèle a ajouté du texte parasite autour, malgré la consigne).
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+import time
+from abc import ABC, abstractmethod
+from typing import List, Optional
+
+from pydantic import ValidationError
+
+from config import LLMProviderConfig, settings
+from src.cache import ExtractionCache
+from src.models import LLMExtractionResult, SenseEntry
+from src.pdf_extractor import LexicalBlock
+
+logger = logging.getLogger("llm_extractor")
+
+PROMPT_VERSION = "v1"
+
+SYSTEM_PROMPT = """Tu es un lexicographe assistant spécialisé dans le \
+Gourmantchéma (langue Gur parlée au Burkina Faso, au Niger, au Togo et au Bénin), \
+le français et l'anglais.
+
+TÂCHE : à partir d'un extrait brut de dictionnaire (issu d'un scan/PDF, donc \
+potentiellement bruité), produis une structuration JSON de la ou des entrées \
+lexicales présentes.
+
+RÈGLES ABSOLUES (violation = réponse invalide) :
+1. N'INVENTE JAMAIS une traduction. Si une traduction française ou anglaise \
+n'est pas présente explicitement dans le texte source, laisse le champ \
+correspondant vide ("").
+2. Conserve EXACTEMENT les accents, tons et caractères spéciaux du \
+Gourmantchéma (ex: à, á, è, é, ŋ, ɲ, ɛ, ɔ, ʼ, diacritiques tonals). \
+Ne les normalise pas, ne les supprime pas.
+3. Si un mot a plusieurs sens distincts, crée une entrée séparée dans la \
+liste "senses" pour CHAQUE sens, avec un sense_id incrémental (1, 2, 3...).
+4. Conserve tous les exemples d'usage en Gourmantchéma associés à un sens, \
+avec leurs traductions françaises et anglaises si présentes (sinon "").
+5. Ne résume pas, ne reformule pas le contenu : retranscris fidèlement.
+6. Si le texte fourni est illisible, incomplet, ou ne contient aucune \
+entrée lexicale exploitable, retourne une liste "senses" vide : []
+7. RÉPONDS UNIQUEMENT AVEC DU JSON VALIDE. Aucun texte avant ou après. \
+Aucun bloc markdown (pas de ```json). Juste l'objet JSON brut.
+
+FORMAT DE SORTIE ATTENDU (respecte strictement les noms de champs) :
+{
+  "senses": [
+    {
+      "lemma": "string",
+      "sense_id": 1,
+      "pos": "string (ex: nom, verbe, adjectif, ou vide si inconnu)",
+      "type": "definition",
+      "gourmantchema": "string (le lemme ou sa forme canonique)",
+      "french": "string ou vide",
+      "english": "string ou vide",
+      "grammar_notes": "string ou vide (genre, classe nominale, pluriel...)",
+      "synonyms": ["string", ...],
+      "examples": [
+        {"gourmantchema": "string", "french": "string ou vide", "english": "string ou vide"}
+      ]
+    }
+  ]
+}
+"""
+
+USER_PROMPT_TEMPLATE = """Voici un extrait brut du dictionnaire \
+(page {page_number}, bloc {block_id}) :
+
+---
+{block_text}
+---
+
+Structure cet extrait en JSON selon le format défini, en respectant \
+strictement toutes les règles."""
+
+
+# ---------------------------------------------------------------------------
+# Interface commune des clients LLM
+# ---------------------------------------------------------------------------
+class LLMClient(ABC):
+    def __init__(self, config: LLMProviderConfig):
+        self.config = config
+
+    @abstractmethod
+    def complete(self, system_prompt: str, user_prompt: str) -> str:
+        """Retourne le texte brut de la réponse du modèle."""
+        raise NotImplementedError
+
+
+class AnthropicClient(LLMClient):
+    def __init__(self, config: LLMProviderConfig):
+        super().__init__(config)
+        import anthropic
+
+        self._client = anthropic.Anthropic(api_key=config.api_key, timeout=config.timeout)
+
+    def complete(self, system_prompt: str, user_prompt: str) -> str:
+        response = self._client.messages.create(
+            model=self.config.model,
+            max_tokens=self.config.max_tokens,
+            temperature=self.config.temperature,
+            system=system_prompt,
+            messages=[{"role": "user", "content": user_prompt}],
+        )
+        parts = [b.text for b in response.content if getattr(b, "type", None) == "text"]
+        return "".join(parts)
+
+
+class GroqClient(LLMClient):
+    """Groq expose une API compatible OpenAI."""
+
+    def __init__(self, config: LLMProviderConfig):
+        super().__init__(config)
+        from openai import OpenAI
+
+        self._client = OpenAI(api_key=config.api_key, base_url=config.base_url, timeout=config.timeout)
+
+    def complete(self, system_prompt: str, user_prompt: str) -> str:
+        response = self._client.chat.completions.create(
+            model=self.config.model,
+            max_tokens=self.config.max_tokens,
+            temperature=self.config.temperature,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+        )
+        return response.choices[0].message.content or ""
+
+
+class GeminiClient(LLMClient):
+    def __init__(self, config: LLMProviderConfig):
+        super().__init__(config)
+        import google.generativeai as genai
+
+        genai.configure(api_key=config.api_key)
+        self._model = genai.GenerativeModel(
+            model_name=config.model, system_instruction=SYSTEM_PROMPT
+        )
+
+    def complete(self, system_prompt: str, user_prompt: str) -> str:
+        # system_prompt déjà injecté à la construction du modèle
+        response = self._model.generate_content(
+            user_prompt,
+            generation_config={
+                "temperature": self.config.temperature,
+                "max_output_tokens": self.config.max_tokens,
+            },
+        )
+        return response.text or ""
+
+
+def build_client(provider_name: Optional[str] = None) -> LLMClient:
+    config = settings.provider(provider_name)
+    if not config.is_configured:
+        raise RuntimeError(
+            f"Le fournisseur '{config.name}' n'est pas configuré "
+            f"(clé API manquante dans .env)."
+        )
+    mapping = {
+        "anthropic": AnthropicClient,
+        "groq": GroqClient,
+        "gemini": GeminiClient,
+    }
+    cls = mapping[config.name]
+    return cls(config)
+
+
+# ---------------------------------------------------------------------------
+# Parsing JSON tolérant
+# ---------------------------------------------------------------------------
+_JSON_BLOCK_RE = re.compile(r"\{.*\}", re.DOTALL)
+
+
+def _extract_json(raw_text: str) -> dict:
+    raw_text = raw_text.strip()
+    # retire d'éventuelles balises markdown que le modèle aurait ajoutées
+    raw_text = re.sub(r"^```(json)?", "", raw_text).strip()
+    raw_text = re.sub(r"```$", "", raw_text).strip()
+    try:
+        return json.loads(raw_text)
+    except json.JSONDecodeError:
+        match = _JSON_BLOCK_RE.search(raw_text)
+        if not match:
+            raise
+        return json.loads(match.group(0))
+
+
+# ---------------------------------------------------------------------------
+# Extracteur haut niveau, avec cache + retries
+# ---------------------------------------------------------------------------
+class LexicalLLMExtractor:
+    def __init__(
+        self,
+        provider_name: Optional[str] = None,
+        cache: Optional[ExtractionCache] = None,
+        max_retries: Optional[int] = None,
+        retry_backoff: Optional[float] = None,
+        request_delay: Optional[float] = None,
+    ):
+        self.provider_name = (provider_name or settings.default_provider).lower()
+        self.config = settings.provider(self.provider_name)
+        self.client = build_client(self.provider_name)
+        self.cache = cache or ExtractionCache()
+        self.max_retries = max_retries if max_retries is not None else settings.max_retries
+        self.retry_backoff = (
+            retry_backoff if retry_backoff is not None else settings.retry_backoff_seconds
+        )
+        self.request_delay = (
+            request_delay if request_delay is not None else settings.request_delay_seconds
+        )
+
+    def extract_block(self, block: LexicalBlock) -> List[SenseEntry]:
+        """
+        Retourne la liste des SenseEntry extraites d'un bloc, en utilisant
+        le cache si disponible. Lève une exception après épuisement des
+        retries si l'appel LLM échoue, ou si le JSON reste invalide.
+        """
+        cache_key = self.cache.make_key(
+            self.provider_name, self.config.model, PROMPT_VERSION, block.raw_text
+        )
+        cached = self.cache.get(cache_key)
+        if cached is not None:
+            logger.debug("Cache hit pour bloc %s", block.block_id)
+            return self._to_senses(cached, block)
+
+        user_prompt = USER_PROMPT_TEMPLATE.format(
+            page_number=block.page_number,
+            block_id=block.block_id,
+            block_text=block.raw_text,
+        )
+
+        last_exc: Optional[Exception] = None
+        for attempt in range(1, self.max_retries + 1):
+            try:
+                raw = self.client.complete(SYSTEM_PROMPT, user_prompt)
+                parsed = _extract_json(raw)
+                senses = self._to_senses(parsed, block)  # valide via Pydantic
+                self.cache.set(cache_key, parsed)
+                if self.request_delay:
+                    time.sleep(self.request_delay)
+                return senses
+            except (json.JSONDecodeError, ValidationError) as exc:
+                # Erreur de format : on retente avec le même prompt (le
+                # modèle peut avoir une sortie non déterministe), mais on
+                # ne boucle pas indéfiniment.
+                last_exc = exc
+                logger.warning(
+                    "Bloc %s: réponse LLM invalide (tentative %d/%d): %s",
+                    block.block_id,
+                    attempt,
+                    self.max_retries,
+                    exc,
+                )
+            except Exception as exc:  # erreurs réseau / API / rate limit
+                last_exc = exc
+                logger.warning(
+                    "Bloc %s: erreur API (tentative %d/%d): %s",
+                    block.block_id,
+                    attempt,
+                    self.max_retries,
+                    exc,
+                )
+            sleep_time = self.retry_backoff * (2 ** (attempt - 1))
+            time.sleep(sleep_time)
+
+        raise RuntimeError(
+            f"Échec définitif d'extraction du bloc {block.block_id} "
+            f"après {self.max_retries} tentatives: {last_exc}"
+        )
+
+    @staticmethod
+    def _to_senses(parsed: dict, block: LexicalBlock) -> List[SenseEntry]:
+        result = LLMExtractionResult.model_validate(parsed)
+        for s in result.senses:
+            if s.source_page is None:
+                s.source_page = block.page_number
+        return result.senses
