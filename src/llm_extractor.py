@@ -33,15 +33,28 @@ from src.pdf_extractor import LexicalBlock
 
 logger = logging.getLogger("llm_extractor")
 
-PROMPT_VERSION = "v1"
+PROMPT_VERSION = "v2"
 
 SYSTEM_PROMPT = """Tu es un lexicographe assistant spécialisé dans le \
 Gourmantchéma (langue Gur parlée au Burkina Faso, au Niger, au Togo et au Bénin), \
 le français et l'anglais.
 
-TÂCHE : à partir d'un extrait brut de dictionnaire (issu d'un scan/PDF, donc \
-potentiellement bruité), produis une structuration JSON de la ou des entrées \
-lexicales présentes.
+TÂCHE : à partir d'un extrait brut de dictionnaire (une ou plusieurs pages \
+concaténées, issu d'un PDF), identifie TOUTES les entrées lexicales \
+présentes et produis leur structuration JSON. Un extrait contient \
+généralement PLUSIEURS entrées (parfois une dizaine ou plus) : c'est \
+normal, retourne-les toutes dans la liste "senses".
+
+GESTION DU CONTEXTE DE CONTINUITÉ :
+Le texte peut commencer par une section encadrée par les balises \
+[[CONTEXTE_PAGE_PRECEDENTE]] ... [[/CONTEXTE_PAGE_PRECEDENTE]]. Il s'agit \
+de la fin de la page précédente, fournie uniquement pour te donner le \
+contexte de continuité (ex: savoir qu'un exemple appartient encore à \
+l'entrée d'avant). Cette section a très probablement déjà été structurée \
+lors d'un appel précédent : NE LA RESTRUCTURE PAS, sauf si tu identifies \
+une entrée qui commence dans cette section de contexte et qui n'a \
+manifestement pas pu être terminée (texte tronqué) -- dans ce cas \
+seulement, tu peux inclure cette entrée avec les informations disponibles.
 
 RÈGLES ABSOLUES (violation = réponse invalide) :
 1. N'INVENTE JAMAIS une traduction. Si une traduction française ou anglaise \
@@ -51,7 +64,8 @@ correspondant vide ("").
 Gourmantchéma (ex: à, á, è, é, ŋ, ɲ, ɛ, ɔ, ʼ, diacritiques tonals). \
 Ne les normalise pas, ne les supprime pas.
 3. Si un mot a plusieurs sens distincts, crée une entrée séparée dans la \
-liste "senses" pour CHAQUE sens, avec un sense_id incrémental (1, 2, 3...).
+liste "senses" pour CHAQUE sens, avec un sense_id incrémental (1, 2, 3...) \
+propre à CE lemme (recommence à 1 pour chaque nouveau lemme).
 4. Conserve tous les exemples d'usage en Gourmantchéma associés à un sens, \
 avec leurs traductions françaises et anglaises si présentes (sinon "").
 5. Ne résume pas, ne reformule pas le contenu : retranscris fidèlement.
@@ -82,14 +96,14 @@ FORMAT DE SORTIE ATTENDU (respecte strictement les noms de champs) :
 """
 
 USER_PROMPT_TEMPLATE = """Voici un extrait brut du dictionnaire \
-(page {page_number}, bloc {block_id}) :
+(pages {page_range}, bloc {block_id}) :
 
 ---
 {block_text}
 ---
 
-Structure cet extrait en JSON selon le format défini, en respectant \
-strictement toutes les règles."""
+Structure TOUTES les entrées lexicales de cet extrait en JSON selon le \
+format défini, en respectant strictement toutes les règles."""
 
 
 # ---------------------------------------------------------------------------
@@ -253,8 +267,12 @@ class LexicalLLMExtractor:
             logger.debug("Cache hit pour bloc %s", block.block_id)
             return self._to_senses(cached, block)
 
+        page_range = getattr(block, "page_range", (block.page_number, block.page_number))
+        page_range_str = (
+            f"{page_range[0]}" if page_range[0] == page_range[1] else f"{page_range[0]}-{page_range[1]}"
+        )
         user_prompt = USER_PROMPT_TEMPLATE.format(
-            page_number=block.page_number,
+            page_range=page_range_str,
             block_id=block.block_id,
             block_text=block.raw_text,
         )

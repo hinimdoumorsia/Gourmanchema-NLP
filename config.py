@@ -89,7 +89,10 @@ class Settings:
             name="anthropic",
             api_key=os.getenv("ANTHROPIC_API_KEY"),
             model=os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-6"),
-            max_tokens=_get_int("ANTHROPIC_MAX_TOKENS", 4000),
+            # v2 : un bloc couvre ~1-2 pages (plusieurs entrées), contre un
+            # fragment d'entrée en v1 -> la sortie JSON attendue est bien
+            # plus volumineuse par appel. 4000 était calibré pour la v1.
+            max_tokens=_get_int("ANTHROPIC_MAX_TOKENS", 8000),
             temperature=_get_float("ANTHROPIC_TEMPERATURE", 0.0),
             timeout=_get_int("ANTHROPIC_TIMEOUT", 60),
         )
@@ -102,7 +105,7 @@ class Settings:
             api_key=os.getenv("GROQ_API_KEY"),
             model=os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile"),
             base_url=os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1"),
-            max_tokens=_get_int("GROQ_MAX_TOKENS", 4000),
+            max_tokens=_get_int("GROQ_MAX_TOKENS", 8000),
             temperature=_get_float("GROQ_TEMPERATURE", 0.0),
             timeout=_get_int("GROQ_TIMEOUT", 60),
         )
@@ -114,7 +117,7 @@ class Settings:
             name="gemini",
             api_key=os.getenv("GEMINI_API_KEY"),
             model=os.getenv("GEMINI_MODEL", "gemini-1.5-pro"),
-            max_tokens=_get_int("GEMINI_MAX_TOKENS", 4000),
+            max_tokens=_get_int("GEMINI_MAX_TOKENS", 8000),
             temperature=_get_float("GEMINI_TEMPERATURE", 0.0),
             timeout=_get_int("GEMINI_TIMEOUT", 60),
         )
@@ -129,6 +132,31 @@ class Settings:
     ocr_min_chars_threshold: int = field(
         default_factory=lambda: _get_int("OCR_MIN_CHARS_THRESHOLD", 40)
     )
+    # pdftotext (poppler) comme second avis léger avant de basculer en OCR
+    # -- voir scripts/benchmark_extraction.py pour la justification du choix
+    # de moteurs. Coût quasi nul (pas de rasterisation), donc activé par
+    # défaut.
+    secondary_engine_enabled: bool = field(
+        default_factory=lambda: _get_bool("SECONDARY_ENGINE_ENABLED", True)
+    )
+
+    # -- Segmentation ---------------------------------------------------------
+    # "pages" (défaut, v2) : regroupement de pages + chevauchement contextuel,
+    # délègue la détection de frontière d'entrée au LLM (robuste à tout
+    # vocabulaire grammatical). "regex" : ancienne heuristique v1, réservée
+    # aux dictionnaires très homogènes. Voir docstring de pdf_extractor.py.
+    segmentation_strategy: str = field(
+        default_factory=lambda: os.getenv("SEGMENTATION_STRATEGY", "pages")
+    )
+    segment_target_chars: int = field(
+        default_factory=lambda: _get_int("SEGMENT_TARGET_CHARS", 3500)
+    )
+    segment_max_chars: int = field(
+        default_factory=lambda: _get_int("SEGMENT_MAX_CHARS", 6000)
+    )
+    segment_overlap_chars: int = field(
+        default_factory=lambda: _get_int("SEGMENT_OVERLAP_CHARS", 300)
+    )
 
     # -- Pipeline / robustesse ----------------------------------------------
     max_retries: int = field(default_factory=lambda: _get_int("MAX_RETRIES", 4))
@@ -140,6 +168,12 @@ class Settings:
     )
     batch_size: int = field(default_factory=lambda: _get_int("BATCH_SIZE", 1))
     cache_enabled: bool = field(default_factory=lambda: _get_bool("CACHE_ENABLED", True))
+    # nombre de blocs traités en parallèle (appels LLM concurrents). Chaque
+    # thread fait son propre appel API + lit/écrit son propre fichier de
+    # cache (clé = hash du bloc) : pas de section critique à protéger côté
+    # cache. Seules l'écriture du dataset et la mise à jour du tracker de
+    # progression sont protégées par verrou (voir main.py).
+    max_workers: int = field(default_factory=lambda: _get_int("MAX_WORKERS", 6))
 
     # -- Logging --------------------------------------------------------------
     log_level: str = field(default_factory=lambda: os.getenv("LOG_LEVEL", "INFO"))

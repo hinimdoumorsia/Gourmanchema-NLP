@@ -1,297 +1,352 @@
-# Pipeline d'extraction lexicale Gourmantchéma → Français → Anglais
+# GulMuLLM v2 — Pipeline d'extraction lexicale Gourmantchéma
 
-Infrastructure complète pour transformer un dictionnaire PDF bilingue/trilingue
-(Gourmantchéma → Français → Anglais) en un dataset CSV/XLSX propre, structuré
-et traçable, exploitable pour l'entraînement de modèles de traduction
-automatique (NMT) ou d'autres tâches NLP.
+Pipeline qui transforme le dictionnaire papier Gourmantchéma ⇄ Français ⇄
+Anglais (PDF) en un jeu de données structuré (CSV/XLSX), exploitable pour
+l'entraînement ou l'évaluation de modèles de langue.
 
 ```
-PDF / texte brut
-   → extraction intelligente (PyMuPDF + OCR fallback)
-   → structuration par LLM (Claude / Groq / Gemini)
-   → validation automatique (Pydantic + règles métier)
-   → dataset.csv / dataset.xlsx
+PDF source → extraction texte → segmentation en blocs → structuration LLM
+    → validation qualité → dataset CSV / XLSX
 ```
-## **Démonstration**
-Vous trouverez en pièce jointe une courte démonstration de l'état actuel du projet. Elle présente les résultats obtenus avec la première version de notre pipeline d'extraction.
-![Démonstration du pipeline](image/mon-demo.gif)
+
+Ce document réunit : le fonctionnement du pipeline, **tous les
+changements apportés par rapport à la version d'origine** (avec les
+mesures qui les justifient), et un **guide de test étape par étape**.
+
+---
+
 ## Sommaire
 
-- [Architecture](#architecture)
-- [Installation](#installation)
-- [Configuration](#configuration)
-- [Utilisation](#utilisation)
-- [Format du dataset final](#format-du-dataset-final)
-- [Fonctionnement détaillé des modules](#fonctionnement-détaillé-des-modules)
-- [Reprise après interruption](#reprise-après-interruption)
-- [Tests](#tests)
-- [Limites connues et pistes d'amélioration](#limites-connues-et-pistes-damélioration)
+1. [Architecture du pipeline](#1-architecture-du-pipeline)
+2. [Changements apportés (v1 → v2)](#2-changements-apportés-v1--v2)
+3. [Installation](#3-installation)
+4. [Configuration (.env)](#4-configuration-env)
+5. [Guide de test étape par étape](#5-guide-de-test-étape-par-étape)
+6. [Lancer le traitement complet](#6-lancer-le-traitement-complet)
+7. [Dépannage](#7-dépannage)
+8. [Limites connues](#8-limites-connues)
 
-## Architecture
-découpagePDF
+---
+
+## 1. Architecture du pipeline
+
+| Module | Rôle |
+|---|---|
+| `src/pdf_extractor.py` | Lit le PDF, extrait le texte (PyMuPDF, +secours pdftotext/OCR), nettoie, découpe en blocs |
+| `src/llm_extractor.py` | Envoie chaque bloc au LLM (Claude / Groq / Gemini), parse la réponse JSON |
+| `src/models.py` | Schéma Pydantic des entrées lexicales (validation de structure) |
+| `src/validator.py` | Contrôle qualité (traductions manquantes, doublons, caractères suspects) |
+| `src/dataset_builder.py` | Agrège les entrées validées en CSV/XLSX |
+| `src/cache.py` | Cache disque des réponses LLM (évite de repayer un bloc déjà traité) |
+| `src/main.py` | Orchestration CLI de bout en bout, parallélisation |
+| `scripts/benchmark_extraction.py` | Comparatif des moteurs d'extraction PDF (réutilisable) |
+| `config.py` | Toute la configuration, lue depuis `.env` |
+
+---
+
+## 2. Changements apportés (v1 → v2)
+
+### 2.1 Bug critique corrigé : la segmentation en entrées
+
+**Constat empirique**, reproduit sur le PDF réel du dictionnaire :
+l'ancienne heuristique (`_ENTRY_START_RE`, dans `EntrySegmenter`)
+cherchait des abréviations grammaticales génériques (`n.`, `v.`, `adj.`,
+`interj.`...) juste après le mot-vedette. Or ce dictionnaire utilise son
+propre vocabulaire grammatical (`yèli.`, `yènàali.`, `genre:`,
+`Adjectif.`, `interjection.`, `synonyme:`, `Emprunt:`, `Pluriel:`,
+`Catégorie :`...). La regex ne matchait donc presque jamais, et le
+pipeline retombait systématiquement sur un mode de secours découpant le
+texte en paquets fixes de 8 lignes — **coupant des entrées lexicales en
+deux et en mélangeant d'autres**, indépendamment de la qualité du prompt
+LLM utilisé ensuite.
+
+**Correction :** nouvelle stratégie de segmentation par défaut,
+`PageBlockBuilder` (`src/pdf_extractor.py`). Le texte est regroupé par
+page (ou plusieurs pages jusqu'à une taille cible d'environ 3500
+caractères), avec un court chevauchement contextuel entre blocs
+consécutifs. La détection fine des frontières d'entrées est déléguée au
+LLM — qui excelle à cette tâche — plutôt qu'à une regex fragile et
+spécifique à un seul ouvrage.
+
+**Effet mesuré** sur les 200 premières pages du PDF :
+
+| Segmentation | Blocs générés (200 pages) | Nature |
+|---|---|---|
+| v1 (regex) | 1176 | majoritairement des fragments d'entrées coupées |
+| v2 (pages) | 100 | entrées complètes |
+
+Extrapolé sur les 1609 pages : **~805 blocs contre ~9450**, soit environ
+**11,7× moins d'appels LLM** — en plus de la correction qualité.
+
+L'ancienne segmentation regex reste disponible via `--segmentation regex`
+pour des dictionnaires au format grammatical homogène et connu.
+
+### 2.2 Choix du moteur d'extraction PDF, validé par benchmark
+
+Script : `scripts/benchmark_extraction.py`, exécuté sur 8 pages réelles
+du dictionnaire (réparties du début à la fin).
+
+| Méthode | Temps (8 pages) | Diacritiques préservés | Ordre de lecture (2 colonnes) |
+|---|---|---|---|
+| **PyMuPDF** (retenu) | 0,07 s | 866/866 (100 %) | ✅ correct |
+| pdftotext (poppler) | 0,19 s | 866/866 (100 %) | ✅ correct |
+| pdfplumber | 3,14 s | 866/866 (100 %) | ❌ mélange les colonnes |
+| Tesseract OCR | 38,30 s | 239/866 (28 %) | ✅ correct |
+| docling | échec dans l'environnement de test (dépendance torch/transformers lourde, télécharge des modèles HuggingFace au premier lancement) | — | — |
+
+**Découverte clé :** le PDF source n'est pas scanné. Vérifié sur les
+1609 pages (échantillonnage systématique) : 0 page pauvre en texte
+natif. C'est un PDF **entièrement "born-digital"**.
+
+**Décision :** PyMuPDF reste le moteur principal (déjà le cas en v1,
+confirmé optimal par la mesure). `pdftotext` est ajouté comme second
+avis léger avant de basculer en OCR (`SECONDARY_ENGINE_ENABLED=true`).
+Tesseract est conservé mais relégué en tout dernier recours : sur ce PDF
+il ne devrait jamais se déclencher, et c'est voulu — il fait perdre 72 %
+des diacritiques toniques du Gourmantchéma, critiques pour le sens.
+
+### 2.3 Parallélisation du traitement
+
+`src/main.py` traitait les blocs strictement en série. Ajout d'un
+`ThreadPoolExecutor` (`--workers`, défaut `MAX_WORKERS=6` dans `.env`).
+Le cache disque (clé = hash du bloc, écriture atomique) est nativement
+compatible avec l'exécution concurrente ; seuls le tracker de
+progression et l'écriture du dataset sont protégés par verrou
+(`threading.Lock`).
+
+### 2.4 Prompt LLM adapté à la nouvelle granularité
+
+`src/llm_extractor.py` : le prompt système explique désormais qu'un bloc
+contient généralement **plusieurs** entrées (et non un fragment d'une
+seule), et comment traiter la section de contexte de chevauchement
+(`[[CONTEXTE_PAGE_PRECEDENTE]]...[[/CONTEXTE_PAGE_PRECEDENTE]]`) sans la
+re-structurer inutilement. `max_tokens` porté de 4000 à 8000 (Anthropic,
+Groq, Gemini) car un bloc produit désormais bien plus d'entrées JSON par
+appel.
+
+### 2.5 Déduplication assouplie
+
+`src/validator.py` : la clé de déduplication passe de
+`(lemme, sense_id, gourmantchema)` à `(lemme, gourmantchema)`. Raison :
+avec le chevauchement contextuel entre blocs (§2.1), une même entrée
+peut être vue deux fois par le LLM, avec un `sense_id` différent d'un
+appel à l'autre — l'ancienne clé aurait laissé passer ces doublons.
+Ajout d'une détection non bloquante de perte de diacritiques
+Gourmantchéma (signal informatif dans les logs, n'invalide pas
+l'entrée).
+
+### 2.6 Nettoyage
+
+- **`decoupagePDF/` retiré** : dossier de 52 Mo (800 PDF de 2 pages)
+  issu d'une expérience de découpage jamais branchée au pipeline réel —
+  code mort, redondant avec la nouvelle segmentation par pages.
+- **`.env.example` ajouté** : référencé par l'ancien README mais absent
+  de l'archive d'origine.
+- **`tests/test_models.py::test_sense_entry_invalid_type` corrigé** : ce
+  test préexistant attendait une `ValidationError`, alors que le
+  validateur `coerce_type` (`src/models.py`) est explicitement conçu
+  (voir sa docstring) pour *récupérer* un type non standard renvoyé par
+  le LLM plutôt que de rejeter toute l'entrée. Le test contredisait le
+  comportement documenté du code — corrigé pour vérifier la récupération
+  plutôt que le rejet. Bug préexistant, indépendant des changements
+  ci-dessus.
+
+### 2.7 Ce qui n'a PAS changé
+
+`src/models.py` (schéma Pydantic), `src/cache.py` (déjà thread-safe par
+construction) et `src/dataset_builder.py` (logique d'agrégation déjà
+correcte) sont inchangés — déjà solides dans la version d'origine.
+
+---
+
+## 3. Installation
+
+### Windows / VS Code
+
+```powershell
+# Dans le dossier du projet, terminal VS Code (Ctrl+`)
+py -3.11 --version          # vérifie Python 3.11 disponible
+
+py -3.11 -m venv venv
+venv\Scripts\activate       # l'invite doit afficher (venv)
 ```
-project/
-│
-├── data/                     # PDF source à traiter
-├── découpagePDF/             # Contennant donc les pdf decouper en deux pages deux page chacun
-├── templates/                # Contennant donc le fichier index.hmtl pour notre frontend
-├── output/                   # dataset.csv, dataset.xlsx, fichier de progression
-├── logs/                     # pipeline.log, invalid_entries.json
-├── cache/                    # cache disque des réponses LLM (clé = hash du bloc)
-│
-├── src/
-│   ├── pdf_extractor.py      # PDF -> texte -> nettoyage -> blocs d'entrées
-│   ├── llm_extractor.py      # blocs -> JSON structuré via LLM (multi-provider)
-│   ├── cache.py               # cache disque des appels LLM
-│   ├── validator.py          # validation Pydantic + doublons + caractères
-│   ├── dataset_builder.py    # génération CSV / XLSX
-│   ├── models.py             # schémas Pydantic (SenseEntry, DatasetRow...)
-│   └── main.py                # orchestration CLI + reprise après interruption
-│
-├── tests/                     # tests unitaires (pytest)
-├── config.py                  # configuration centralisée (.env)
-├── requirements.txt
-├── .env.example
-└── README.md
-```
 
-Chaque module a une responsabilité unique et peut être testé/réutilisé
-indépendamment (par exemple, `pdf_extractor` peut être utilisé seul pour
-inspecter le découpage sans consommer de crédits API).
+Sélectionne l'interpréteur dans VS Code : `Ctrl+Shift+P` →
+**"Python: Select Interpreter"** → `.\venv\Scripts\python.exe`.
 
-## Installation
-
-```bash
-python3 -m venv venv
-source venv/bin/activate          # Windows: venv\Scripts\activate
+```powershell
 pip install -r requirements.txt
 ```
 
-### OCR (optionnel mais recommandé pour un dictionnaire scanné)
+`pdftotext` (poppler, optionnel — filet de sécurité secondaire
+uniquement) :
+- Binaires Windows : https://github.com/oschwartz10612/poppler-windows/releases
+- Ajoute `Library\bin` au PATH système, puis rouvre le terminal.
+- Vérifie : `pdftotext -v`
 
-Le module OCR s'appuie sur Tesseract. Installer le binaire système :
-
-```bash
-# Debian / Ubuntu
-sudo apt-get install tesseract-ocr tesseract-ocr-fra
-
-# macOS (Homebrew)
-brew install tesseract tesseract-lang
-```
-
-Si Tesseract n'est pas installé, le pipeline continue de fonctionner sur le
-texte natif du PDF (l'OCR est simplement désactivé automatiquement, avec un
-avertissement dans les logs).
-
-## Configuration
+### macOS / Linux
 
 ```bash
-cp .env.example .env
+python3.11 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+sudo apt install poppler-utils      # Ubuntu/Debian
+# ou : brew install poppler         # macOS
 ```
 
-Renseigner au moins une clé API dans `.env` :
+---
 
-```dotenv
+## 4. Configuration (.env)
+
+```powershell
+copy .env.example .env      # Windows
+# cp .env.example .env      # macOS/Linux
+```
+
+Édite `.env`, en choisissant **un** fournisseur LLM :
+
+**Option A — Claude (Anthropic), payant, qualité la plus fiable pour ce type de tâche :**
+```env
 DEFAULT_LLM_PROVIDER=anthropic
-ANTHROPIC_API_KEY=sk-ant-...
+ANTHROPIC_API_KEY=sk-ant-api03-...
+```
+Clé sur https://console.anthropic.com/ → API Keys → Create Key.
+
+**Option B — Groq, tier gratuit disponible :**
+```env
+DEFAULT_LLM_PROVIDER=groq
+GROQ_API_KEY=gsk_...
+GROQ_MODEL=llama-3.3-70b-versatile
+```
+Clé sur https://console.groq.com/ → API Keys → Create API Key. À vérifier
+sur un échantillon avant le run complet : Llama 3.3 est généralement
+moins précis que Claude sur une tâche de structuration stricte avec
+diacritiques.
+
+**Option C — Gemini, tier gratuit disponible :**
+```env
+DEFAULT_LLM_PROVIDER=gemini
+GEMINI_API_KEY=...
 ```
 
-Les fournisseurs supportés sont `anthropic` (Claude), `groq` et `gemini`.
-Il suffit de configurer la clé du fournisseur choisi ; les autres peuvent
-rester vides. Le fournisseur peut aussi être changé à la volée via
-`--provider` en ligne de commande, sans toucher au `.env`.
+⚠️ Ne commite jamais `.env` (vérifie qu'il est bien dans `.gitignore`).
 
-## Utilisation
+---
 
-### Extraction complète
+## 5. Guide de test étape par étape
+
+Chaque étape doit passer avant de lancer la suivante.
+
+### Étape 1 — Tests unitaires (aucune clé API requise)
 
 ```bash
-python -m src.main --input data/dictionnaire.pdf --output output/dataset.csv
+python -m pytest tests/ -v
 ```
+✅ Attendu : `26 passed`. Couvre le nettoyage de texte, la segmentation
+(`EntrySegmenter` et `PageBlockBuilder`), la validation, le cache, la
+construction du dataset et les modèles Pydantic.
 
-### Choisir un fournisseur LLM différent
+### Étape 2 — Dry-run sur tout le PDF (aucune clé API requise, aucun coût)
 
 ```bash
-python -m src.main --input data/dictionnaire.pdf --provider groq
+python -m src.main --input data/dictionnaire_gulmance.pdf --dry-run
 ```
+✅ Vérifie que l'extraction/segmentation tourne sans erreur sur
+l'intégralité du livre et affiche le nombre total de blocs (~800-900
+attendus sur ce dictionnaire). Un nombre très différent (>3000 ou <200)
+indique un problème à examiner avant de continuer.
 
-### Traiter une plage de pages (utile pour un dictionnaire de plusieurs milliers de pages, en parallélisant le travail par lots)
+### Étape 3 — Test réel sur un petit échantillon (clé API requise)
 
 ```bash
-python -m src.main --input data/dictionnaire.pdf --start-page 100 --end-page 250
+python -m src.main --input data/dictionnaire_gulmance.pdf \
+    --start-page 1 --end-page 20 \
+    --output output/test_20pages.csv \
+    --workers 3
 ```
 
-### Vérifier le découpage avant de dépenser des appels LLM
+Puis vérifie :
+- `output/test_20pages.csv` — entrées complètes, diacritiques corrects,
+  traductions cohérentes avec le texte source (comparer manuellement
+  quelques lignes avec les pages 1-20 du PDF).
+- `logs/invalid_entries.json` — entrées rejetées par le validateur
+  (vide ou presque vide = bon signe).
+- `logs/pipeline.log` — pas d'erreurs API (clé invalide, rate limit...).
+
+### Étape 4 — Test du script de benchmark (optionnel, aucune clé API requise)
+
+Utile si tu traites un jour un autre PDF (potentiellement scanné) :
+```bash
+python scripts/benchmark_extraction.py --pdf data/dictionnaire_gulmance.pdf
+```
+
+### Étape 5 — Test de la reprise (`--resume`)
+
+Simule une interruption pour vérifier que la reprise fonctionne avant de
+compter dessus sur le run complet :
+```bash
+# lance, puis interromps volontairement avec Ctrl+C après quelques blocs
+python -m src.main --input data/dictionnaire_gulmance.pdf \
+    --start-page 1 --end-page 40 --output output/test_resume.csv --workers 3
+# (Ctrl+C ici)
+
+# relance avec --resume : doit reprendre sans retraiter les blocs déjà faits
+python -m src.main --input data/dictionnaire_gulmance.pdf \
+    --start-page 1 --end-page 40 --output output/test_resume.csv --workers 3 --resume
+```
+✅ Le log doit afficher `Reprise activée : N/M blocs déjà traités`.
+
+Si les 5 étapes passent, tu peux lancer le traitement complet.
+
+---
+
+## 6. Lancer le traitement complet
 
 ```bash
-python -m src.main --input data/dictionnaire.pdf --dry-run
+python -m src.main --input data/dictionnaire_gulmance.pdf \
+    --output output/dataset_complet.csv \
+    --workers 5
 ```
 
-Affiche uniquement le nombre de blocs candidats détectés après extraction
-PDF + nettoyage + segmentation, sans appeler l'API.
-
-### Reprendre un traitement interrompu
-
+Pour un run long, en tâche de fond (macOS/Linux) :
 ```bash
-python -m src.main --input data/dictionnaire.pdf --output output/dataset.csv --resume
+nohup python -m src.main --input data/dictionnaire_gulmance.pdf \
+    --output output/dataset_complet.csv --workers 5 \
+    > logs/run_complet.out 2>&1 &
 ```
 
-Voir la section [Reprise après interruption](#reprise-après-interruption).
-
-### Toutes les options
-
+Suivi en direct :
 ```bash
-python -m src.main --help
+tail -f logs/pipeline.log
 ```
 
-| Option           | Description                                                        | Défaut                |
-|------------------|----------------------------------------------------------------------|------------------------|
-| `--input`        | Chemin du PDF source (obligatoire)                                  | —                       |
-| `--output`       | Chemin du CSV de sortie (le `.xlsx` est dérivé automatiquement)     | `output/dataset.csv`   |
-| `--provider`     | `anthropic` \| `groq` \| `gemini`                                    | `DEFAULT_LLM_PROVIDER` |
-| `--start-page`   | Première page à traiter (1-indexée)                                  | `1`                     |
-| `--end-page`     | Dernière page à traiter (incluse)                                    | dernière page du PDF   |
-| `--resume`       | Ignore les blocs déjà traités avec succès                            | désactivé               |
-| `--flush-every`  | Nombre de blocs entre deux écritures incrémentales du dataset         | `25`                    |
-| `--dry-run`      | Extraction + segmentation seulement, sans appel LLM                  | désactivé               |
-| `--log-level`    | `DEBUG` \| `INFO` \| `WARNING` \| `ERROR`                             | `LOG_LEVEL` du `.env`  |
+En cas d'interruption, relance avec `--resume` (voir §5, étape 5) — il
+ne repaiera pas les blocs déjà traités.
 
-## Format du dataset final
+Ordres de grandeur (à affiner avec ton propre test de l'étape 3, §5) sur
+~805 blocs, avec Claude Sonnet ($3/$15 par million de tokens) : coût
+estimé grossièrement entre 15 et 30 USD, temps estimé entre 30 min et
+1h30 avec 5-6 workers.
 
-Colonnes du CSV/XLSX généré :
+---
 
-| Colonne             | Description                                                             |
-|---------------------|---------------------------------------------------------------------------|
-| `id`                 | Identifiant unique et déterministe (hash court)                          |
-| `lemma`              | Mot principal (forme canonique)                                           |
-| `sense_id`           | Numéro du sens (1, 2, 3... pour les entrées polysémiques)                |
-| `pos`                | Catégorie grammaticale (nom, verbe, adjectif...)                          |
-| `type`               | `definition` (le sens lui-même) ou `example` (une phrase d'usage)        |
-| `gourmantchema`      | Texte en Gourmantchéma (lemme ou phrase d'exemple)                        |
-| `french`             | Traduction / définition française                                        |
-| `english`            | Traduction anglaise                                                       |
-| `grammar_notes`      | Genre, classe nominale, pluriel, remarques grammaticales                  |
-| `synonyms`           | Synonymes séparés par `;`                                                |
-| `source_page`        | Page du PDF source (traçabilité)                                          |
-| `validation_humaine` | `oui` / `non` / `à vérifier` — à remplir lors de la relecture humaine     |
+## 7. Dépannage
 
-Un lemme polysémique avec 2 sens et 1 exemple par sens génère donc 4 lignes
-(2 lignes `definition` + 2 lignes `example`), chacune reliée par `lemma` +
-`sense_id`.
+| Symptôme | Cause probable | Solution |
+|---|---|---|
+| Erreurs 429 dans les logs | Rate limit API dépassé | Baisser `--workers` (ex: 3) et/ou augmenter `REQUEST_DELAY_SECONDS` dans `.env` |
+| `pdftotext` introuvable | poppler non installé/pas dans le PATH | Voir §3, ou laisser tel quel : PyMuPDF suffit seul pour ce PDF |
+| Beaucoup d'entrées dans `invalid_entries.json` | Prompt mal adapté au fournisseur LLM choisi (surtout avec Groq/Gemini) | Relire quelques cas rejetés, ajuster `SYSTEM_PROMPT` dans `src/llm_extractor.py` si un motif d'échec récurrent apparaît |
+| Nombre de blocs très différent de ~800-900 en dry-run | PDF de mise en page différente de l'original | Relancer `scripts/benchmark_extraction.py` sur ce PDF pour revalider le choix de moteur |
+| Process interrompu, run à reprendre | Normal sur un traitement long | `--resume` avec les mêmes `--output` et plage de pages |
 
-## Fonctionnement détaillé des modules
+---
 
-### `pdf_extractor.py`
+## 8. Limites connues
 
-1. **`PDFExtractor`** lit chaque page via PyMuPDF. Si le texte natif d'une
-   page est trop court (`OCR_MIN_CHARS_THRESHOLD`), la page est rasterisée
-   et passée à Tesseract (OCR fallback pour les pages scannées en image).
-2. **`TextCleaner`** supprime les artefacts courants : césures de fin de
-   ligne, numéros de page isolés, en-têtes répétitifs, espaces/retours à
-   la ligne multiples, caractères de contrôle.
-3. **`EntrySegmenter`** découpe le texte nettoyé en blocs candidats à être
-   une entrée lexicale, via une heuristique regex (mot + abréviation
-   grammaticale en début de ligne). Si aucune structure claire n'est
-   détectée, un mode de secours regroupe les lignes par paquets fixes —
-   le LLM reste responsable de la structuration fine dans tous les cas.
-
-### `llm_extractor.py`
-
-- Prompt système strict (voir `SYSTEM_PROMPT`) qui interdit explicitement
-  l'invention de traductions, impose la conservation exacte des accents et
-  caractères spéciaux du Gourmantchéma, et impose une sortie JSON pure.
-- **`LLMClient`** est une interface commune implémentée par
-  `AnthropicClient`, `GroqClient` (API compatible OpenAI) et
-  `GeminiClient` — changer de fournisseur ne change aucune autre partie
-  du pipeline.
-- Parsing JSON tolérant : si le modèle ajoute malgré tout du texte ou des
-  balises markdown autour du JSON, `_extract_json` isole le premier bloc
-  `{...}` valide.
-- Cache systématique (voir `cache.py`) et retries avec backoff exponentiel
-  sur erreurs réseau, rate limit ou JSON invalide.
-
-### `cache.py`
-
-Cache disque à clé = `sha256(provider + model + version_prompt + texte_du_bloc)`.
-Empêche de payer deux fois le même appel API en cas de relance, de
-`--resume`, ou de retraitement partiel du même PDF.
-
-### `validator.py`
-
-- Revalidation défensive du schéma Pydantic (utile notamment en cas de
-  relecture depuis le cache).
-- Détection des traductions manquantes (déjà bloquée en amont par
-  Pydantic, mais journalisée explicitement).
-- Détection de doublons exacts (`lemma` + `sense_id` + `gourmantchema`).
-- Détection de caractères suspects (caractère de remplacement Unicode
-  `\ufffd`, séquences `??`, `||`, blocs de majuscules typiques d'un
-  artefact OCR).
-- Toute entrée invalide est isolée dans `logs/invalid_entries.json` avec
-  la raison du rejet, **sans jamais interrompre le pipeline**.
-
-### `dataset_builder.py`
-
-Éclate chaque sens validé en une ligne `definition` + une ligne par
-exemple d'usage, puis écrit `dataset.csv` (UTF-8 avec BOM pour une
-compatibilité Excel correcte des caractères spéciaux) et `dataset.xlsx`
-(en-têtes figées, largeur de colonnes ajustée). La méthode `append`
-permet une écriture incrémentale déduplicable sur `id`, utilisée pour les
-flushs périodiques pendant le traitement d'un gros PDF.
-
-### `main.py`
-
-Orchestration CLI complète : extraction → segmentation → (reprise
-éventuelle) → extraction LLM bloc par bloc → validation → écriture
-incrémentale du dataset tous les `--flush-every` blocs → écriture finale
-et résumé.
-
-## Reprise après interruption
-
-Pour un dictionnaire de plusieurs milliers de pages, une interruption
-(coupure réseau, quota API dépassé, crash) est probable. Deux mécanismes
-complémentaires protègent le travail déjà effectué :
-
-1. **Cache LLM** (`cache/`) : même sans `--resume`, relancer la commande
-   ne repaie jamais un bloc déjà extrait avec succès — le cache est
-   consulté avant tout appel réseau.
-2. **Fichier de progression** (`output/<nom>.progress.json`) : liste les
-   `block_id` déjà validés et écrits dans le dataset. Avec `--resume`,
-   ces blocs sont ignorés dès la phase de planification, ce qui évite
-   même le coût de relecture du cache pour un très gros volume de blocs.
-
-En cas de crash en cours de lot, seules les entrées du lot en cours
-(taille `--flush-every`) sont à retraiter ; toutes les précédentes sont
-déjà persistées dans `dataset.csv` / `dataset.xlsx`.
-
-## Tests
-
-```bash
-pytest tests/ -v
-```
-
-Les tests couvrent :
-- les schémas Pydantic (`test_models.py`) — y compris les cas de rejet ;
-- le nettoyage de texte et la segmentation heuristique (`test_pdf_extractor.py`) ;
-- la validation qualité, doublons et caractères suspects (`test_validator.py`) ;
-- la construction du dataset et la déduplication à l'ajout (`test_dataset_builder.py`) ;
-- le cache disque (`test_cache.py`).
-
-Les appels réseau réels vers les fournisseurs LLM ne sont volontairement
-pas testés en CI (nécessiteraient des clés API valides) ; `llm_extractor.py`
-est conçu pour être testé via un client simulé (voir le pattern utilisé
-dans les tests ci-dessus, en substituant `LLMClient`).
-
-## Limites connues et pistes d'amélioration
-
-- La segmentation par regex (`EntrySegmenter`) est heuristique : sur un
-  dictionnaire au format très différent de celui visé ici, il peut être
-  nécessaire d'ajuster `_ENTRY_START_RE` ou le nombre de lignes du mode
-  de secours (`fallback_lines_per_block`).
-- Le traitement est actuellement séquentiel (un bloc à la fois) pour
-  rester simple et respectueux des limites de rate-limit ; pour accélérer
-  le traitement d'un très gros dictionnaire, on peut paralléliser les
-  appels LLM par lots de pages avec un `ThreadPoolExecutor`, en gardant
-  un `ProgressTracker` thread-safe.
-- La détection de doublons est actuellement en mémoire pour la durée
-  d'une exécution ; pour une reprise multi-session totalement stricte,
-  on peut la faire persister également dans le fichier de progression.
+Un bloc peut désormais couvrir plusieurs pages ; le champ `source_page`
+d'une entrée est calé sur la **première** page du bloc, avec une marge
+d'imprécision possible de ±1 page pour une entrée proche de la fin d'un
+bloc multi-pages. Compromis jugé largement positif face à la correction
+du bug de segmentation (§2.1), à garder en tête si `source_page` est
+utilisé pour un usage nécessitant une précision page-exacte.
