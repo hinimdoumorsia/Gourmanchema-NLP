@@ -158,8 +158,11 @@ class PDFExtractor:
 class TextCleaner:
     """Nettoyage des artefacts OCR / PDF les plus fréquents."""
 
-    # numéro de page isolé sur sa propre ligne, ex: "42" ou "- 42 -"
-    _PAGE_NUMBER_RE = re.compile(r"^\s*[-–—]?\s*\d{1,4}\s*[-–—]?\s*$", re.MULTILINE)
+    # numéro de page isolé sur sa propre ligne, ex: "42" ou "- 42 -".
+    # N'est retiré qu'en début/fin de page : une ligne composée uniquement
+    # de chiffres au milieu du texte peut être une donnée légitime
+    # (numéro de sens, index d'homophone...) et ne doit pas être perdue.
+    _PAGE_NUMBER_LINE_RE = re.compile(r"^\s*[-–—]?\s*\d{1,4}\s*[-–—]?\s*$")
     # césure en fin de ligne : "diction-\nnaire" -> "dictionnaire"
     _HYPHEN_BREAK_RE = re.compile(r"(\w)-\s*\n\s*(\w)")
     # espaces multiples
@@ -173,6 +176,27 @@ class TextCleaner:
         r"^\s*(dictionnaire|lexique)\s+gourmantch[ée]ma.*$",
         re.IGNORECASE | re.MULTILINE,
     )
+    # ligne ne contenant qu'une date (en-tête d'édition, ex: "16/03/2021")
+    _DATE_LINE_RE = re.compile(r"^\s*\d{1,2}/\d{1,2}/\d{2,4}\s*$", re.MULTILINE)
+    # ligne de section alphabétique, ex: "A - a"
+    _SECTION_LINE_RE = re.compile(
+        r"^\s*[A-ZÀ-ÝŊƐƆ]\s*[-–—]\s*[a-zà-ÿŋɛɔ]\s*$", re.MULTILINE
+    )
+
+    @classmethod
+    def _strip_edge_page_numbers(cls, text: str) -> str:
+        """Retire les numéros de page uniquement en tête et en pied de page."""
+        lines = text.split("\n")
+        start, end = 0, len(lines)
+        while start < end and (
+            not lines[start].strip() or cls._PAGE_NUMBER_LINE_RE.match(lines[start])
+        ):
+            start += 1
+        while end > start and (
+            not lines[end - 1].strip() or cls._PAGE_NUMBER_LINE_RE.match(lines[end - 1])
+        ):
+            end -= 1
+        return "\n".join(lines[start:end])
 
     @classmethod
     def clean(cls, text: str) -> str:
@@ -181,7 +205,9 @@ class TextCleaner:
         t = text
         t = cls._CONTROL_CHARS_RE.sub("", t)
         t = cls._HYPHEN_BREAK_RE.sub(r"\1\2", t)
-        t = cls._PAGE_NUMBER_RE.sub("", t)
+        t = cls._DATE_LINE_RE.sub("", t)
+        t = cls._SECTION_LINE_RE.sub("", t)
+        t = cls._strip_edge_page_numbers(t)
         t = cls._RUNNING_HEADER_RE.sub("", t)
         t = cls._MULTI_SPACE_RE.sub(" ", t)
         t = cls._MULTI_NEWLINE_RE.sub("\n\n", t)
@@ -206,38 +232,94 @@ class EntrySegmenter:
     "regroupement de N lignes" si aucune structure n'est détectée.
     """
 
-    # mot en début de ligne suivi d'une abréviation grammaticale courante
-    _ENTRY_START_RE = re.compile(
-        r"^(?P<lemma>[A-Za-zÀ-ÿ'’ʼŋɲɛɔ̀́̃]{2,})\s*"
-        r"(?P<pos>\(?n\.?|v\.?|adj\.?|adv\.?|pron\.?|interj\.?|conj\.?)\b",
-        re.MULTILINE,
+    # un "mot" gourmantchéma : lettres latines/accentuées + caractères
+    # spéciaux (ŋ, ɲ, ɛ, ɔ, apostrophes, diacritiques tonals combinants)
+    _LEMMA_WORD = r"[A-Za-zÀ-ÿ'’ʼŋɲɛɔƐƆŊ̀-ͯ]+"
+
+    # étiquettes qui suivent immédiatement le lemme dans CE dictionnaire
+    # (observées dans le PDF : "yèli.", "yènàali.", "déf.", "interjection.",
+    # "Adverbe.", "genre:", "synonyme:", "Emprunt:", "variante:", etc.),
+    # plus les abréviations classiques (n., v., adj., ...) par sécurité.
+    _LABEL_RE = re.compile(
+        r"(?:genre|synonymes?|variantes?|emprunt|pluriel|mot\s+de\s+base|cat[ée]gorie)\s*:"
+        r"|(?:y[èe]li|y[èe]n[àa]ali|d[ée]f|interjection|interrogatif|expression"
+        r"|auxiliaire|adverbe|adjectif|verbe|nom|pronom"
+        r"|n|v|adj|adv|pron|pr[ée]p|interj|conj|num|part)\s*\."
+        r"|-\s*\.",
+        re.IGNORECASE,
+    )
+
+    # lemme (1 à 5 mots, éventuellement "álì ... dàá", avec un éventuel
+    # numéro d'homonyme collé : "à1", "álì2") suivi du reste de la ligne
+    _LEMMA_PREFIX_RE = re.compile(
+        rf"^(?P<lemma>{_LEMMA_WORD}(?:(?:\s+|\s*\.\.\.\s*){_LEMMA_WORD}){{0,4}}\d{{0,2}})\s+"
+    )
+    # ligne entière ne contenant qu'un lemme (l'étiquette est alors au
+    # début de la ligne suivante, mise en page fréquente du dictionnaire)
+    _LEMMA_ONLY_LINE_RE = re.compile(
+        rf"^{_LEMMA_WORD}(?:(?:\s+|\s*\.\.\.\s*){_LEMMA_WORD}){{0,3}}\d{{0,2}}$"
     )
 
     def __init__(self, max_block_chars: int = 1200, fallback_lines_per_block: int = 8):
         self.max_block_chars = max_block_chars
         self.fallback_lines_per_block = fallback_lines_per_block
 
+    def _is_entry_start(self, lines: List[str], index: int) -> bool:
+        """
+        Vrai si la ligne `index` démarre une nouvelle entrée du dictionnaire :
+        - soit "lemme + étiquette" sur la même ligne
+          (ex: "abija synonyme: beliko. yèli. petit mil; millet.")
+        - soit un lemme seul sur sa ligne, l'étiquette ouvrant la ligne
+          suivante (ex: "àbá" puis "yènàali. se, s', ...").
+        """
+        line = lines[index].strip()
+        if not line:
+            return False
+
+        m = self._LEMMA_PREFIX_RE.match(line)
+        if m and self._LABEL_RE.match(line[m.end() :]):
+            return True
+
+        if len(line) <= 40 and self._LEMMA_ONLY_LINE_RE.match(line):
+            for j in range(index + 1, len(lines)):
+                nxt = lines[j].strip()
+                if nxt:
+                    return bool(self._LABEL_RE.match(nxt))
+                break
+        return False
+
     def segment_page(self, page_text: PageText) -> List[LexicalBlock]:
         text = page_text.text
         if not text.strip():
             return []
 
-        matches = list(self._ENTRY_START_RE.finditer(text))
+        lines = text.split("\n")
+        start_indices = [i for i in range(len(lines)) if self._is_entry_start(lines, i)]
         blocks: List[LexicalBlock] = []
 
-        if len(matches) >= 2:
-            # découpage structuré : chaque match démarre une nouvelle entrée
-            boundaries = [m.start() for m in matches] + [len(text)]
-            for i in range(len(matches)):
-                chunk = text[boundaries[i] : boundaries[i + 1]].strip()
-                if not chunk:
-                    continue
+        if len(start_indices) >= 2:
+            # découpage structuré : chaque début d'entrée détecté ouvre un
+            # nouveau bloc. Le texte AVANT la première entrée est conservé
+            # lui aussi : c'est typiquement la fin d'une entrée commencée
+            # sur la page précédente, le jeter provoquait des pertes de
+            # données systématiques.
+            boundaries = start_indices + [len(lines)]
+            if start_indices[0] > 0:
+                boundaries = [0] + boundaries
+            chunks: List[str] = []
+            for a, b in zip(boundaries, boundaries[1:]):
+                chunk = "\n".join(lines[a:b]).strip()
+                if chunk:
+                    chunks.append(chunk)
+            for i, chunk in enumerate(chunks):
                 blocks.append(self._make_block(page_text.page_number, i, chunk))
         else:
             # mode de secours : regroupement par paquets de lignes
-            lines = [l for l in text.split("\n") if l.strip()]
-            for i in range(0, len(lines), self.fallback_lines_per_block):
-                chunk = "\n".join(lines[i : i + self.fallback_lines_per_block]).strip()
+            content_lines = [l for l in lines if l.strip()]
+            for i in range(0, len(content_lines), self.fallback_lines_per_block):
+                chunk = "\n".join(
+                    content_lines[i : i + self.fallback_lines_per_block]
+                ).strip()
                 if chunk:
                     blocks.append(
                         self._make_block(page_text.page_number, i // self.fallback_lines_per_block, chunk)
@@ -256,11 +338,35 @@ class EntrySegmenter:
         block_id = f"p{page_number:04d}-b{local_index:03d}"
         return LexicalBlock(block_id=block_id, page_number=page_number, raw_text=chunk)
 
+    def starts_with_entry(self, text: str) -> bool:
+        """Vrai si le texte commence directement par une entrée lexicale."""
+        lines = [l for l in text.split("\n") if l.strip()]
+        return bool(lines) and self._is_entry_start(lines, 0)
+
     def _split_long_block(self, block: LexicalBlock) -> List[LexicalBlock]:
-        text = block.raw_text
-        parts = []
-        for i in range(0, len(text), self.max_block_chars):
-            parts.append(text[i : i + self.max_block_chars])
+        """
+        Redécoupe un bloc trop long en respectant les fins de ligne, pour ne
+        jamais couper un mot ou une phrase en plein milieu (l'ancien découpage
+        à offset fixe de caractères faisait perdre des fragments au LLM).
+        """
+        parts: List[str] = []
+        current = ""
+        for line in block.raw_text.split("\n"):
+            # ligne isolée plus longue que la limite : coupure dure inévitable
+            while len(line) > self.max_block_chars:
+                if current:
+                    parts.append(current)
+                    current = ""
+                parts.append(line[: self.max_block_chars])
+                line = line[self.max_block_chars :]
+            candidate = f"{current}\n{line}" if current else line
+            if len(candidate) > self.max_block_chars:
+                parts.append(current)
+                current = line
+            else:
+                current = candidate
+        if current.strip():
+            parts.append(current)
         return [
             LexicalBlock(
                 block_id=f"{block.block_id}-{j}",
@@ -288,6 +394,19 @@ def extract_lexical_blocks(
         cleaned = TextCleaner.clean(page.text)
         page_clean = PageText(page.page_number, cleaned, page.used_ocr)
         blocks = segmenter.segment_page(page_clean)
+        # Une entrée coupée par un changement de page laisse en tête de page
+        # un fragment sans lemme : on le rattache au dernier bloc de la page
+        # précédente plutôt que d'envoyer au LLM un morceau orphelin
+        # (plafond de taille pour éviter des blocs démesurés).
+        if (
+            all_blocks
+            and blocks
+            and not segmenter.starts_with_entry(blocks[0].raw_text)
+            and len(all_blocks[-1].raw_text) + len(blocks[0].raw_text)
+            <= 2 * segmenter.max_block_chars
+        ):
+            all_blocks[-1].raw_text += "\n" + blocks[0].raw_text
+            blocks = blocks[1:]
         all_blocks.extend(blocks)
         logger.debug(
             "Page %s: %d bloc(s) extrait(s) (ocr=%s)",

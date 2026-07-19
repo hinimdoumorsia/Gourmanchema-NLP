@@ -38,8 +38,16 @@ def senses_to_rows(entries: Iterable[SenseEntry]) -> List[DatasetRow]:
     rows: List[DatasetRow] = []
     for entry in entries:
         synonyms_str = ";".join(s.strip() for s in entry.synonyms if s.strip())
+        validation = "à vérifier" if entry.needs_review else "non"
 
-        def_id = _make_id(entry.lemma, entry.sense_id, "definition", entry.gourmantchema)
+        # les traductions entrent dans l'id : deux homonymes (même lemme,
+        # même sense_id) doivent produire des lignes distinctes
+        def_id = _make_id(
+            entry.lemma,
+            entry.sense_id,
+            "definition",
+            f"{entry.gourmantchema}|{entry.french or ''}|{entry.english or ''}",
+        )
         rows.append(
             DatasetRow(
                 id=def_id,
@@ -53,7 +61,7 @@ def senses_to_rows(entries: Iterable[SenseEntry]) -> List[DatasetRow]:
                 grammar_notes=entry.grammar_notes or "",
                 synonyms=synonyms_str,
                 source_page=entry.source_page,
-                validation_humaine="non",
+                validation_humaine=validation,
             )
         )
 
@@ -72,7 +80,7 @@ def senses_to_rows(entries: Iterable[SenseEntry]) -> List[DatasetRow]:
                     grammar_notes="",
                     synonyms="",
                     source_page=entry.source_page,
-                    validation_humaine="non",
+                    validation_humaine=validation,
                 )
             )
     return rows

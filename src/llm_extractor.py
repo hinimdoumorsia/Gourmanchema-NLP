@@ -33,7 +33,7 @@ from src.pdf_extractor import LexicalBlock
 
 logger = logging.getLogger("llm_extractor")
 
-PROMPT_VERSION = "v1"
+PROMPT_VERSION = "v2"
 
 SYSTEM_PROMPT = """Tu es un lexicographe assistant spécialisé dans le \
 Gourmantchéma (langue Gur parlée au Burkina Faso, au Niger, au Togo et au Bénin), \
@@ -59,6 +59,29 @@ avec leurs traductions françaises et anglaises si présentes (sinon "").
 entrée lexicale exploitable, retourne une liste "senses" vide : []
 7. RÉPONDS UNIQUEMENT AVEC DU JSON VALIDE. Aucun texte avant ou après. \
 Aucun bloc markdown (pas de ```json). Juste l'objet JSON brut.
+
+CONVENTIONS DU DICTIONNAIRE SOURCE (à respecter pour bien structurer) :
+- Chaque entrée commence par le lemme gourmantchéma. Un chiffre collé au \
+lemme (ex: "à1", "álì2") est un numéro d'homonyme : mets le lemme SANS le \
+chiffre dans "lemma" (ex: "à") et ajoute "homonyme 1" dans "grammar_notes".
+- Les étiquettes qui suivent le lemme, comme "yèli.", "yènàali.", "déf.", \
+"interjection.", "Adverbe.", "Adjectif.", "auxiliaire.", "interrogatif.", \
+"expression." indiquent la catégorie grammaticale : recopie-les telles \
+quelles dans "pos".
+- "genre: ...", "Pluriel: ...", "Mot de base: ...", "variante: ...", \
+"Emprunt: ...", "Catégorie : ..." sont des informations grammaticales ou \
+d'origine : recopie-les dans "grammar_notes".
+- "synonyme: mot1, mot2." donne la liste "synonyms" (un élément par mot).
+- Des sens numérotés "1 •", "2 •" dans une même entrée = plusieurs sens : \
+crée une entrée par sens avec sense_id 1, 2, ...
+- Les traductions suivent le schéma "français; anglais" \
+(ex: "coupe-coupe, machette; cutlass, machete") : la partie avant le \
+point-virgule va dans "french", celle après dans "english".
+- Chaque exemple d'usage suit le schéma : phrase gourmantchéma, puis sa \
+traduction française, puis sa traduction anglaise.
+- Ignore les restes d'en-tête de page : dates (ex: 16/03/2021), numéros \
+de page isolés, repères de section (ex: "A - a"), et lemmes-guides isolés \
+sans définition en tout début de bloc.
 
 FORMAT DE SORTIE ATTENDU (respecte strictement les noms de champs) :
 {

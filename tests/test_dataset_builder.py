@@ -36,6 +36,19 @@ def test_dataset_builder_writes_csv_and_xlsx(tmp_path: Path):
     assert len(df) == 2
 
 
+def test_senses_to_rows_flags_needs_review():
+    entry = SenseEntry(
+        lemma="mot",
+        sense_id=1,
+        gourmantchema="mot",
+        french="",
+        english="",
+        synonyms=["autremot"],
+    )
+    rows = senses_to_rows([entry])
+    assert all(r.validation_humaine == "à vérifier" for r in rows)
+
+
 def test_dataset_builder_append_deduplicates(tmp_path: Path):
     builder = DatasetBuilder(output_dir=tmp_path)
     entry = make_entry()

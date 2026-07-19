@@ -82,8 +82,17 @@ class QualityValidator:
         )
         return any(p.search(text_blob) for p in _SUSPICIOUS_PATTERNS)
 
-    def _dedup_key(self, entry: SenseEntry) -> Tuple[str, int, str]:
-        return (entry.lemma.strip().lower(), entry.sense_id, entry.gourmantchema.strip().lower())
+    def _dedup_key(self, entry: SenseEntry) -> Tuple[str, int, str, str, str]:
+        # les traductions font partie de la clé : deux homonymes partagent
+        # le même lemme (ex: "à" homonyme 1 et 2) mais pas le même sens,
+        # ils ne doivent pas être confondus avec de vrais doublons
+        return (
+            entry.lemma.strip().lower(),
+            entry.sense_id,
+            entry.gourmantchema.strip().lower(),
+            (entry.french or "").strip().lower(),
+            (entry.english or "").strip().lower(),
+        )
 
     # -- Validation d'un lot ---------------------------------------------------
     def validate_batch(self, raw_dicts: List[dict]) -> ValidationReport:

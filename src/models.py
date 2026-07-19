@@ -11,9 +11,13 @@ Ces modèles sont la source de vérité pour :
 
 from __future__ import annotations
 
+import re
 from typing import List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+# lemme se terminant par un numéro d'homonyme collé, ex: "à1", "álì2"
+_HOMONYM_SUFFIX_RE = re.compile(r"^(?P<base>.*?[^\d\s])(?P<num>\d{1,2})$")
 
 
 class ExampleEntry(BaseModel):
@@ -48,6 +52,9 @@ class SenseEntry(BaseModel):
     synonyms: List[str] = Field(default_factory=list)
     examples: List[ExampleEntry] = Field(default_factory=list)
     source_page: Optional[int] = None
+    # marqué True quand l'entrée est conservée malgré un défaut mineur
+    # (ex: aucune traduction fr/en) et doit être revue par un humain
+    needs_review: bool = False
 
     @field_validator("lemma", "gourmantchema")
     @classmethod
@@ -82,14 +89,47 @@ class SenseEntry(BaseModel):
         return data
 
     @model_validator(mode="after")
+    def split_homonym_number(self) -> "SenseEntry":
+        # Dans le dictionnaire source, "à1" / "à2" désigne deux homonymes.
+        # Le chiffre n'appartient pas au mot : on le déplace dans
+        # grammar_notes ("homonyme N") pour garder un lemme propre sans
+        # perdre l'information.
+        m = _HOMONYM_SUFFIX_RE.match(self.lemma)
+        if m:
+            self.lemma = m.group("base").strip()
+            note = f"homonyme {m.group('num')}"
+            notes = (self.grammar_notes or "").strip()
+            if note not in notes:
+                self.grammar_notes = f"{notes}; {note}".strip("; ").strip()
+        gm = _HOMONYM_SUFFIX_RE.match(self.gourmantchema)
+        if gm:
+            self.gourmantchema = gm.group("base").strip()
+        return self
+
+    @model_validator(mode="after")
     def check_translation_present(self) -> "SenseEntry":
-        # On exige au moins une traduction (français OU anglais) pour
-        # qu'une entrée ait une valeur lexicographique minimale.
-        if not (self.french or "").strip() and not (self.english or "").strip():
-            raise ValueError(
-                f"L'entrée '{self.lemma}' (sens {self.sense_id}) n'a "
-                "aucune traduction française ni anglaise."
+        # Une entrée sans traduction fr/en n'est plus rejetée d'office :
+        # si elle porte un autre contenu lexicographique (synonymes,
+        # exemples, notes grammaticales), on la conserve en la marquant
+        # 'needs_review' pour validation humaine. Rejeter systématiquement
+        # faisait perdre des entrées légitimes (renvois, traduction perdue
+        # par l'OCR...). Seules les entrées vraiment vides sont rejetées.
+        has_translation = bool(
+            (self.french or "").strip() or (self.english or "").strip()
+        )
+        if not has_translation:
+            has_other_content = bool(
+                self.synonyms
+                or self.examples
+                or (self.grammar_notes or "").strip()
             )
+            if not has_other_content:
+                raise ValueError(
+                    f"L'entrée '{self.lemma}' (sens {self.sense_id}) n'a "
+                    "aucune traduction française ni anglaise, ni aucun autre "
+                    "contenu (synonymes, exemples, notes)."
+                )
+            self.needs_review = True
         return self
 
 
