@@ -342,11 +342,56 @@ estimé grossièrement entre 15 et 30 USD, temps estimé entre 30 min et
 
 ---
 
-## 8. Limites connues
+## 8. Limites connues (et corrections apportées)
 
-Un bloc peut désormais couvrir plusieurs pages ; le champ `source_page`
-d'une entrée est calé sur la **première** page du bloc, avec une marge
-d'imprécision possible de ±1 page pour une entrée proche de la fin d'un
-bloc multi-pages. Compromis jugé largement positif face à la correction
-du bug de segmentation (§2.1), à garder en tête si `source_page` est
-utilisé pour un usage nécessitant une précision page-exacte.
+**Correction (v2.1) — `source_page` désormais exact, même sur un bloc
+multi-pages.** Signalé après usage réel : quand un bloc regroupait
+plusieurs pages, toutes ses entrées héritaient par défaut de la
+*première* page du bloc, même celles qui provenaient en réalité de la
+page suivante — problématique pour qui utilise `source_page` afin de
+vérifier la conformité d'une entrée extraite face au PDF original.
+
+**Correction :** `PageBlockBuilder` insère désormais un marqueur explicite
+(`【PAGE_SOURCE=n】`) avant le texte de chaque page à l'intérieur d'un bloc.
+Le LLM est invité à attribuer à chaque entrée le numéro de page du
+marqueur le plus proche, plutôt que de recevoir par défaut la première
+page du bloc. Un garde-fou (`llm_extractor.py::_to_senses`) vérifie que la
+valeur renvoyée reste dans la plage réelle du bloc ; toute valeur hors
+plage (hallucination du modèle) est journalisée et remplacée par la
+première page du bloc plutôt que d'être conservée telle quelle. 4 tests
+dédiés couvrent ce comportement (`tests/test_llm_extractor.py`,
+`tests/test_pdf_extractor.py`).
+
+Résiduel : si le LLM se trompe de marqueur (rare mais possible), le
+garde-fou ne peut détecter l'erreur que si la valeur sort de la plage du
+bloc — une erreur "page voisine dans la même plage" resterait possible en
+théorie. En pratique, réduire `SEGMENT_TARGET_CHARS`/`SEGMENT_MAX_CHARS`
+dans `.env` pour limiter le nombre de pages par bloc diminue encore ce
+risque résiduel (au prix de plus d'appels LLM).
+
+**Correction (v2.2) — `source_page` correct même sur un extrait autonome
+découpé du PDF complet, sans réglage manuel.** Signalé après usage réel :
+en testant le pipeline sur un PDF de quelques pages découpé à part (ex.
+`bloc_2.pdf`, un extrait des pages 3-4 du dictionnaire complet),
+`source_page` valait 1-2 (numérotation propre à ce fichier isolé) au lieu
+de 3-4 (numérotation réelle dans le livre) — attendu techniquement
+(PyMuPDF numérote toujours à partir de 1 pour un fichier ouvert seul),
+mais gênant pour qui utilise `source_page` afin de vérifier une entrée
+extraite face au PDF d'origine.
+
+Une première correction a introduit `--page-offset` (décalage manuel,
+uniforme pour tout le fichier). **Une meilleure solution a ensuite été
+trouvée** : le dictionnaire Gourmantchéma imprime son propre numéro de
+page réel directement dans le contenu de chaque page (juste après une
+date d'export, ex. `16/03/2021\n1234\n`) — vérifié sur l'intégralité des
+1609 pages, ce numéro correspond exactement à la position réelle dans
+l'ouvrage. `PDFExtractor` le détecte désormais automatiquement
+(`auto_detect_printed_page=True` par défaut) et l'utilise en priorité :
+**aucun réglage manuel n'est nécessaire**, quel que soit l'endroit du
+livre où l'extrait a été découpé, tant que le numéro imprimé est présent
+dans le texte. `--page-offset` reste disponible comme filet de secours
+pour les pages où cette détection échoue (ex: un futur dictionnaire sans
+cette convention d'export), ou désactivable entièrement via
+`--disable-page-autodetect` en cas de faux positif sur un autre PDF.
+4 tests dédiés couvrent ce comportement, dont un scénario reproduisant
+exactement le découpage arbitraire signalé.
