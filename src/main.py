@@ -28,12 +28,13 @@ import sys
 from pathlib import Path
 from typing import List, Set
 
-from config import settings, DATA_DIR, LOG_DIR, OUTPUT_DIR
+from config import settings, DATA_DIR, LOG_DIR, OUTPUT_DIR, get_extractor_mode
 from src.cache import ExtractionCache
 from src.dataset_builder import DatasetBuilder
 from src.llm_extractor import LexicalLLMExtractor
 from src.models import SenseEntry
 from src.pdf_extractor import LexicalBlock, extract_lexical_blocks
+from src.column_extractor import extract_lexical_blocks_two_column
 from src.validator import QualityValidator
 
 
@@ -136,9 +137,20 @@ def run(args: argparse.Namespace) -> int:
 
     # 1. Extraction PDF -> blocs lexicaux
     logger.info("Étape 1/4 : extraction et segmentation du PDF...")
-    blocks: List[LexicalBlock] = extract_lexical_blocks(
-        args.input, start_page=args.start_page, end_page=args.end_page
-    )
+    
+    # Choix de l'extracteur selon la configuration
+    mode = get_extractor_mode()
+    logger.info("Mode d'extraction: %s", mode)
+    
+    if mode == "two_column":
+        blocks: List[LexicalBlock] = extract_lexical_blocks_two_column(
+            args.input, start_page=args.start_page, end_page=args.end_page
+        )
+    else:
+        blocks: List[LexicalBlock] = extract_lexical_blocks(
+            args.input, start_page=args.start_page, end_page=args.end_page
+        )
+    
     logger.info("%d blocs candidats détectés.", len(blocks))
 
     if args.dry_run:

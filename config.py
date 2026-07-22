@@ -130,6 +130,30 @@ class Settings:
         default_factory=lambda: _get_int("OCR_MIN_CHARS_THRESHOLD", 40)
     )
 
+    # -- Layout / Extraction PDF --------------------------------------------
+    # Mode de layout du PDF : "auto" | "one_column" | "two_column"
+    # "auto" : détection automatique de la présence de colonnes
+    # "one_column" : forcer l'extraction en colonne unique (standard)
+    # "two_column" : forcer l'extraction en deux colonnes (conscient des colonnes)
+    layout_mode: str = field(
+        default_factory=lambda: os.getenv("LAYOUT_MODE", "auto")
+    )
+    
+    # Marge pour détecter les en-têtes (en points)
+    header_margin_pt: float = field(
+        default_factory=lambda: _get_float("HEADER_MARGIN_PT", 60.0)
+    )
+    
+    # Marge pour détecter les pieds de page (en points)
+    footer_margin_pt: float = field(
+        default_factory=lambda: _get_float("FOOTER_MARGIN_PT", 60.0)
+    )
+    
+    # Tolérance pour les blocs "à cheval" sur les colonnes (en points)
+    straddle_tolerance_pt: float = field(
+        default_factory=lambda: _get_float("STRADDLE_TOLERANCE_PT", 12.0)
+    )
+
     # -- Pipeline / robustesse ----------------------------------------------
     max_retries: int = field(default_factory=lambda: _get_int("MAX_RETRIES", 4))
     retry_backoff_seconds: float = field(
@@ -158,6 +182,35 @@ class Settings:
                 f"{sorted(set(mapping.keys()))}"
             )
         return mapping[name]
+
+
+# ---------------------------------------------------------------------------
+# Fonctions d'aide pour l'extraction PDF
+# ---------------------------------------------------------------------------
+def get_two_column_extractor_config() -> dict:
+    """Retourne la configuration pour TwoColumnPDFExtractor."""
+    return {
+        "header_margin_pt": settings.header_margin_pt,
+        "footer_margin_pt": settings.footer_margin_pt,
+    }
+
+
+def get_pdf_extractor_config() -> dict:
+    """Retourne la configuration pour PDFExtractor."""
+    return {
+        "ocr_enabled": settings.ocr_enabled,
+        "ocr_lang": settings.ocr_lang,
+        "ocr_dpi": settings.ocr_dpi,
+        "ocr_min_chars_threshold": settings.ocr_min_chars_threshold,
+    }
+
+
+def get_extractor_mode() -> str:
+    """Retourne le mode d'extraction à utiliser."""
+    mode = settings.layout_mode.lower()
+    if mode not in ["auto", "one_column", "two_column"]:
+        return "auto"
+    return mode
 
 
 settings = Settings()
