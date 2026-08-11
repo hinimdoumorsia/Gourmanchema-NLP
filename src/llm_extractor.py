@@ -6,7 +6,7 @@ le structurer en JSON strict, conforme au schéma models.SenseEntry.
 
 Points clés :
 - Prompt strict interdisant toute invention de traduction.
-- Support multi-fournisseurs : Anthropic (Claude), Groq, Gemini —
+- Support multi-fournisseurs : Anthropic (Claude), Groq, Gemini, OpenRouter, Mistral —
   chacun encapsulé derrière une interface commune `LLMClient`.
 - Cache systématique (via cache.ExtractionCache) pour ne jamais repayer
   un bloc déjà traité.
@@ -318,6 +318,104 @@ class GeminiClient(LLMClient):
         return response.text or ""
 
 
+# ============================================================================
+# Client OpenRouter
+# ============================================================================
+class OpenRouterClient(LLMClient):
+    """Client pour l'API OpenRouter."""
+    
+    def __init__(self, config: LLMProviderConfig):
+        super().__init__(config)
+        self.api_key = config.api_key
+        self.base_url = config.base_url or "https://openrouter.ai/api/v1"
+        self.model = config.model
+        self.max_tokens = config.max_tokens
+        self.temperature = config.temperature
+        self.timeout = config.timeout
+        
+    def complete(self, system_prompt: str, user_prompt: str) -> str:
+        """Appelle l'API OpenRouter avec system_prompt + user_prompt."""
+        import requests
+        
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+            "HTTP-Referer": "http://localhost:5000",
+            "X-Title": "GulMuLLM"
+        }
+        
+        data = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt}
+            ],
+            "max_tokens": self.max_tokens,
+            "temperature": self.temperature
+        }
+        
+        response = requests.post(
+            f"{self.base_url}/chat/completions",
+            headers=headers,
+            json=data,
+            timeout=self.timeout
+        )
+        
+        if response.status_code != 200:
+            raise Exception(f"OpenRouter API error (status {response.status_code}): {response.text}")
+        
+        result = response.json()
+        return result["choices"][0]["message"]["content"]
+
+
+# ============================================================================
+# Client Mistral
+# ============================================================================
+class MistralClient(LLMClient):
+    """Client pour l'API Mistral."""
+    
+    def __init__(self, config: LLMProviderConfig):
+        super().__init__(config)
+        self.api_key = config.api_key
+        self.base_url = config.base_url or "https://api.mistral.ai/v1"
+        self.model = config.model
+        self.max_tokens = config.max_tokens
+        self.temperature = config.temperature
+        self.timeout = config.timeout
+        
+    def complete(self, system_prompt: str, user_prompt: str) -> str:
+        """Appelle l'API Mistral avec system_prompt + user_prompt."""
+        import requests
+        
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json"
+        }
+        
+        data = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt}
+            ],
+            "max_tokens": self.max_tokens,
+            "temperature": self.temperature
+        }
+        
+        response = requests.post(
+            f"{self.base_url}/chat/completions",
+            headers=headers,
+            json=data,
+            timeout=self.timeout
+        )
+        
+        if response.status_code != 200:
+            raise Exception(f"Mistral API error (status {response.status_code}): {response.text}")
+        
+        result = response.json()
+        return result["choices"][0]["message"]["content"]
+
+
 def build_client(provider_name: Optional[str] = None) -> LLMClient:
     config = settings.provider(provider_name)
     if not config.is_configured:
@@ -329,6 +427,8 @@ def build_client(provider_name: Optional[str] = None) -> LLMClient:
         "anthropic": AnthropicClient,
         "groq": GroqClient,
         "gemini": GeminiClient,
+        "openrouter": OpenRouterClient,
+        "mistral": MistralClient,
     }
     cls = mapping[config.name]
     return cls(config)

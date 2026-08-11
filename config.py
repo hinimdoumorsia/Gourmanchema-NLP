@@ -123,6 +123,32 @@ class Settings:
         )
     )
 
+    # -- OpenRouter ----------------------------------------------------------
+    openrouter: LLMProviderConfig = field(
+        default_factory=lambda: LLMProviderConfig(
+            name="openrouter",
+            api_key=os.getenv("OPENROUTER_API_KEY"),
+            model=os.getenv("OPENROUTER_MODEL", "google/gemini-2.5-pro"),
+            base_url=os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"),
+            max_tokens=_get_int("OPENROUTER_MAX_TOKENS", 8000),
+            temperature=_get_float("OPENROUTER_TEMPERATURE", 0.0),
+            timeout=_get_int("OPENROUTER_TIMEOUT", 60),
+        )
+    )
+
+    # -- Mistral -------------------------------------------------------------
+    mistral: LLMProviderConfig = field(
+        default_factory=lambda: LLMProviderConfig(
+            name="mistral",
+            api_key=os.getenv("MISTRAL_API_KEY"),
+            model=os.getenv("MISTRAL_MODEL", "mistral-large-latest"),
+            base_url=os.getenv("MISTRAL_BASE_URL", "https://api.mistral.ai/v1"),
+            max_tokens=_get_int("MISTRAL_MAX_TOKENS", 8000),
+            temperature=_get_float("MISTRAL_TEMPERATURE", 0.0),
+            timeout=_get_int("MISTRAL_TIMEOUT", 60),
+        )
+    )
+
     # -- OCR ----------------------------------------------------------------
     ocr_enabled: bool = field(default_factory=lambda: _get_bool("OCR_ENABLED", True))
     ocr_lang: str = field(default_factory=lambda: os.getenv("OCR_LANG", "fra+eng"))
@@ -195,6 +221,8 @@ class Settings:
             "claude": self.anthropic,
             "groq": self.groq,
             "gemini": self.gemini,
+            "openrouter": self.openrouter,  # ← AJOUTÉ
+            "mistral": self.mistral,        # ← AJOUTÉ
         }
         if name not in mapping:
             raise ValueError(
