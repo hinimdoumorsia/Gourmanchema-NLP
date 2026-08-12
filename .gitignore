@@ -1,68 +1,38 @@
-# =========================
-# Environnements Python
-# =========================
-venv/
-.venv/
-env/
-ENV/
-
-# =========================
-# Variables secrètes
-# =========================
-.env
-.env.*
-!.env.example
-
-# =========================
-# Cache Python
-# =========================
+# Créer .gitignore
+echo "# Python
 __pycache__/
-*.py[cod]
-*$py.class
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+ENV/
+.venv/
 
-# =========================
-# Jupyter
-# =========================
-.ipynb_checkpoints/
+# Environnement
+.env
+.env.local
+.env.*.local
 
-# =========================
-# Données volumineuses
-# =========================
-data/*.pdf
-data/raw/
-data/intermediate/
-
-# =========================
-# Résultats générés
-# =========================
-output/
+# Dossiers
+uploads/
 outputs/
-
-# CSV/XLSX générés
-*.csv
-*.xlsx
-
-# =========================
-# Logs et cache LLM
-# =========================
-logs/
 cache/
+logs/
 *.log
 
-# =========================
-# Tests temporaires
-# =========================
-.tmp/
-temp/
-
-# =========================
-# Système Windows
-# =========================
-Thumbs.db
-Desktop.ini
-
-# =========================
 # IDE
-# =========================
 .vscode/
 .idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Fichiers temporaires
+*.tmp
+*.temp
+" > .gitignore

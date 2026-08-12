@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Extraction lexicale Gourmantchéma</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --border: #2a2e37;
+    --text: #e6e8eb;
+    --muted: #9aa1ac;
+    --accent: #4f8cff;
+    --accent-hover: #6ea1ff;
+    --ok: #3ecf8e;
+    --warn: #f5a623;
+    --err: #ef4b4b;
+    --mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    margin: 0;
+    padding: 32px 16px 80px;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  h1 { font-size: 1.5rem; margin-bottom: 4px; }
+  .subtitle { color: var(--muted); margin-top: 0; margin-bottom: 28px; font-size: 0.95rem; }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+    margin-bottom: 24px;
+  }
+
+  label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; margin-top: 16px; }
+  label:first-of-type { margin-top: 0; }
+
+  input[type="file"], select, input[type="number"] {
+    width: 100%;
+    background: #10131a;
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 12px;
+    border-radius: 8px;
+    font-size: 0.95rem;
+  }
+
+  .row { display: flex; gap: 16px; }
+  .row > div { flex: 1; }
+
+  .provider-badge { font-size: 0.75rem; margin-left: 8px; }
+  .provider-badge.ok { color: var(--ok); }
+  .provider-badge.missing { color: var(--err); }
+
+  button#launch {
+    margin-top: 22px;
+    background: var(--accent);
+    color: white;
+    border: none;
+    padding: 12px 22px;
+    border-radius: 8px;
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease;
+  }
+  button#launch:hover { background: var(--accent-hover); }
+  button#launch:disabled { background: #333944; cursor: not-allowed; color: var(--muted); }
+
+  #status { margin-top: 16px; font-size: 0.9rem; color: var(--muted); display: none; }
+  #status.active { display: block; }
+  .spinner {
+    display: inline-block;
+    width: 14px; height: 14px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    margin-right: 8px;
+    vertical-align: middle;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  #error-box {
+    display: none;
+    background: rgba(239, 75, 75, 0.1);
+    border: 1px solid var(--err);
+    color: #ff8f8f;
+    padding: 14px 16px;
+    border-radius: 8px;
+    margin-top: 16px;
+    font-size: 0.9rem;
+  }
+
+  #results { display: none; }
+
+  .summary-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .stat {
+    background: #10131a;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    text-align: center;
+  }
+  .stat .value { font-size: 1.6rem; font-weight: 700; }
+  .stat .label { font-size: 0.75rem; color: var(--muted); margin-top: 4px; }
+  .stat.ok .value { color: var(--ok); }
+  .stat.warn .value { color: var(--warn); }
+  .stat.err .value { color: var(--err); }
+
+  .downloads { display: flex; gap: 12px; margin-bottom: 20px; flex-wrap: wrap; }
+  .downloads a {
+    background: #10131a;
+    border: 1px solid var(--border);
+    color: var(--text);
+    text-decoration: none;
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-size: 0.9rem;
+  }
+  .downloads a:hover { border-color: var(--accent); color: var(--accent-hover); }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.82rem;
+    font-family: var(--mono);
+  }
+  th, td {
+    border-bottom: 1px solid var(--border);
+    padding: 8px 10px;
+    text-align: left;
+    white-space: nowrap;
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  th { color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--panel); }
+  tr:hover td { background: #10131a; }
+  .table-scroll { overflow-x: auto; max-height: 480px; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; }
+
+  .note { font-size: 0.8rem; color: var(--muted); margin-top: 10px; }
+  .provider-status { font-size: 0.8rem; color: var(--muted); margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>📚 Extraction lexicale Gourmantchéma → Français</h1>
+  <p class="subtitle">Déposez un PDF, choisissez votre LLM, lancez l'extraction</p>
+
+  <div class="panel">
+    <form id="upload-form">
+      <label for="pdf_file">📄 Fichier PDF</label>
+      <input type="file" id="pdf_file" name="pdf_file" accept="application/pdf" required>
+
+      <div class="row">
+        <div>
+          <label for="provider">🤖 Fournisseur LLM</label>
+          <select id="provider" name="provider">
+            {% for p in providers %}
+              <option value="{{ p }}" {% if p == default_provider %}selected{% endif %}>
+                {{ p|capitalize }} 
+                {% if not configured.get(p, False) %}
+                  ⚠️ (clé API manquante)
+                {% else %}
+                  ✅
+                {% endif %}
+              </option>
+            {% endfor %}
+          </select>
+          <div class="provider-status">
+            {% if not configured.get(default_provider, False) %}
+              ⚠️ Le fournisseur sélectionné n'a pas de clé API configurée dans .env
+            {% else %}
+               Clé API configurée
+            {% endif %}
+          </div>
+        </div>
+        <div>
+          <label for="start_page">Page de début</label>
+          <input type="number" id="start_page" name="start_page" value="1" min="1">
+        </div>
+        <div>
+          <label for="end_page">Page de fin</label>
+          <input type="number" id="end_page" name="end_page" min="1" placeholder="toutes">
+        </div>
+      </div>
+
+      <button type="submit" id="launch">Lancer l'extraction</button>
+      <div id="status"><span class="spinner"></span><span id="status-text">Traitement en cours…</span></div>
+      <div id="error-box"></div>
+    </form>
+  </div>
+
+  <div class="panel" id="results">
+    <h3>Résultats de l'extraction</h3>
+    
+    <div class="summary-grid">
+      <div class="stat"><div class="value" id="stat-blocks">–</div><div class="label">Blocs traités</div></div>
+      <div class="stat ok"><div class="value" id="stat-valid">–</div><div class="label">Entrées valides</div></div>
+      <div class="stat warn"><div class="value" id="stat-issues">–</div><div class="label">Problèmes détectés</div></div>
+      <div class="stat"><div class="value" id="stat-errors">–</div><div class="label">Erreurs</div></div>
+    </div>
+
+    <div class="downloads">
+      <a id="dl-csv" href="#" download>⬇ Télécharger CSV</a>
+      <a id="dl-xlsx" href="#" download>⬇ Télécharger Excel</a>
+      <a id="dl-json" href="#" download>⬇ Télécharger JSON</a>
+    </div>
+
+    <div class="table-scroll">
+      <table id="preview-table">
+        <thead><tr id="preview-head"></tr></thead>
+        <tbody id="preview-body"></tbody>
+      </table>
+    </div>
+    <p class="note" id="preview-note"></p>
+  </div>
+</div>
+
+<script>
+const form = document.getElementById("upload-form");
+const launchBtn = document.getElementById("launch");
+const statusBox = document.getElementById("status");
+const statusText = document.getElementById("status-text");
+const errorBox = document.getElementById("error-box");
+const results = document.getElementById("results");
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  errorBox.style.display = "none";
+  results.style.display = "none";
+  launchBtn.disabled = true;
+  statusBox.classList.add("active");
+  statusText.textContent = "⏳ Traitement en cours… (extraction PDF, segmentation, structuration)";
+
+  const formData = new FormData(form);
+
+  try {
+    const resp = await fetch("/process", { method: "POST", body: formData });
+    const data = await resp.json();
+
+    if (!resp.ok) {
+      throw new Error(data.error || "Erreur inconnue.");
+    }
+
+    renderResults(data);
+    statusText.textContent = "✅ Traitement terminé !";
+  } catch (err) {
+    errorBox.textContent = "❌ Erreur : " + err.message;
+    errorBox.style.display = "block";
+    statusText.textContent = "❌ Échec du traitement";
+  } finally {
+    launchBtn.disabled = false;
+    setTimeout(() => {
+      statusBox.classList.remove("active");
+    }, 2000);
+  }
+});
+
+function renderResults(data) {
+  document.getElementById("stat-blocks").textContent = data.n_blocks;
+  document.getElementById("stat-valid").textContent = data.n_valid_entries;
+  document.getElementById("stat-issues").textContent = data.n_issues || 0;
+  document.getElementById("stat-errors").textContent = data.n_block_errors || 0;
+
+  document.getElementById("dl-csv").href = data.csv_download || "/download/csv";
+  document.getElementById("dl-xlsx").href = data.xlsx_download || "/download/xlsx";
+  document.getElementById("dl-json").href = "#"; // À implémenter
+
+  const head = document.getElementById("preview-head");
+  const body = document.getElementById("preview-body");
+  head.innerHTML = "";
+  body.innerHTML = "";
+
+  data.columns.forEach(col => {
+    const th = document.createElement("th");
+    th.textContent = col;
+    head.appendChild(th);
+  });
+
+  data.preview_rows.forEach(row => {
+    const tr = document.createElement("tr");
+    data.columns.forEach(col => {
+      const td = document.createElement("td");
+      td.textContent = row[col] ?? "";
+      td.title = row[col] ?? "";
+      tr.appendChild(td);
+    });
+    body.appendChild(tr);
+  });
+
+  const note = document.getElementById("preview-note");
+  note.textContent = `📋 Aperçu des ${data.preview_rows.length} premières lignes sur ${data.total_rows} au total.`;
+
+  results.style.display = "block";
+  results.scrollIntoView({ behavior: "smooth" });
+}
+</script>
+</body>
+</html>
