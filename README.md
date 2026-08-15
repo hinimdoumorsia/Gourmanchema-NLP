@@ -74,3 +74,10 @@ dictionary-extractor/
 ├── requirements.txt
 └── .env.example
 ```
+
+# README
+
+Pour démarrer le projet, il faut le placer à la **racine du projet**, puis lancer le fichier `app.py`.
+
+```bash
+python app.py
