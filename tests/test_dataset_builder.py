@@ -30,9 +30,12 @@ def test_senses_to_rows_produces_definition_and_example_rows():
 
 def test_dataset_builder_writes_csv_and_xlsx(tmp_path: Path):
     builder = DatasetBuilder(output_dir=tmp_path)
-    df = builder.build([make_entry()], csv_name="out.csv", xlsx_name="out.xlsx")
+    df = builder.build(
+        [make_entry()], csv_name="out.csv", xlsx_name="out.xlsx", parquet_name="out.parquet"
+    )
     assert (tmp_path / "out.csv").exists()
     assert (tmp_path / "out.xlsx").exists()
+    assert (tmp_path / "out.parquet").exists()
     assert len(df) == 2
 
 

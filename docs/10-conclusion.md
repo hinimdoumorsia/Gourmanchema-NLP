@@ -1,49 +1,55 @@
 # 10. Conclusion
 
-## Bilan du Projet
-Le projet **GulMuLLM** (Gourmenchéma Language Learning Model) a permis de :
+## Bilan du projet
 
-✅ **Construire le premier dataset structuré** pour la langue Gourmenchéma  
-✅ **Développer un pipeline d'extraction** reproductible et documenté  
-✅ **Identifier et traiter** les principales sources de données  
-✅ **Créer une documentation complète** pour faciliter la réutilisation  
+Le projet GulMuLLM a atteint son objectif principal :
 
-## Résultats Clés
-- **Volume de données** : ~100 000 paires de phrases extraites
-- **Couverture** : Textes religieux, dictionnaires, archives audio
-- **Qualité** : Taux de nettoyage > 95%, alignement précis
+- ✅ Construire un **dataset structuré Gourmantchéma ⇄ Français ⇄ Anglais**, à partir de l'unique source disponible (dictionnaire papier numérisé de 1609 pages).
+- ✅ Développer un **pipeline d'extraction reproductible et documenté**, capable de repartir sur un autre dictionnaire similaire.
+- ✅ Couvrir l'**intégralité du document source**, malgré des contraintes fortes de quotas d'API gratuits.
+- ✅ Produire une documentation destinée à faciliter la réutilisation du dataset et du pipeline.
+
+## Résultats clés
+
+| Métrique | Valeur |
+|---|---|
+| Lignes du dataset final | 25 689 |
+| Lemmes uniques | 18 311 |
+| Pages sources couvertes | 1609 / 1609 (100 %) |
+| Fournisseurs LLM intégrés | 5 (Anthropic, Groq, Gemini, OpenRouter, Mistral) |
+| Formats de sortie | CSV, XLSX, Parquet |
 
 ## Impact
-- **Préservation numérique** de la langue Gourmenchéma
-- **Ressource pour la recherche** en linguistique et NLP
-- **Base pour des applications** (traduction automatique, reconnaissance vocale)
 
-## Perspectives d'Évolution
-### Court terme (6 mois)
-- Ajouter des données issues de réseaux sociaux (Facebook, WhatsApp)
-- Améliorer le système d'alignement automatique
-- Publier le dataset sur HuggingFace
+- **Préservation numérique** d'une ressource lexicographique jusqu'ici uniquement disponible sous forme papier/PDF.
+- **Ressource de recherche** pour la linguistique et le TAL sur une langue peu dotée.
+- **Base réutilisable** pour des applications futures (dictionnaire numérique consultable, traduction automatique, outils pédagogiques).
 
-### Moyen terme (1 an)
-- Entraîner un modèle de traduction Français ↔ Gourmenchéma
-- Développer une interface web de démonstration (Gradio / Streamlit)
-- Créer une extension de dictionnaire pour les navigateurs
+## Limites actuelles
 
-### Long terme (2-3 ans)
-- Modèle de reconnaissance vocale pour le Gourmenchéma
-- Assistant vocal en Gourmenchéma
-- Intégration dans les outils Google / Microsoft
+- **Aucune relecture humaine systématique n'a encore été effectuée** : la colonne `validation_humaine` vaut `non` sur l'ensemble des 25 689 lignes. Le dataset reflète directement la sortie du pipeline automatisé (LLM + validation Pydantic), pas une correction linguistique experte.
+- **Attribution de page** : imprécise (±1 page) sur `dataset_final.xlsx`, produit avant la correction du pipeline sur ce point ; un nouveau run la résoudrait (voir [4. Format du Dataset Final](04-format-dataset.md)).
+- **Débit d'extraction contraint** par les quotas gratuits des API LLM, ce qui a demandé une gestion active de plusieurs clés/fournisseurs plutôt qu'un traitement en un seul run continu (voir [6. Problèmes Rencontrés et Solutions](06-problemes.md)).
+- Certaines entrées denses (proverbes, exemples multiples imbriqués) restent imparfaitement structurées malgré les scripts de nettoyage — volontairement laissées telles quelles plutôt que "corrigées" par une heuristique risquée.
 
-## Leçons Apprises
-1. **L'importance de la validation humaine** : Les données automatiques nécessitent une révision
-2. **La diversité des sources** est cruciale pour un corpus riche
-3. **La documentation** est aussi importante que le code lui-même
+## Perspectives d'évolution
 
-## Remerciements
-Merci à toutes les personnes et organisations qui ont contribué à ce projet :
-- Les communautés locales pour leur partage de connaissances
-- Les linguistes pour leur expertise sur la langue
-- La communauté open-source pour les outils et bibliothèques
+**Court terme**
 
-## Licence
-Ce projet est distribué sous licence **CC BY-SA 4.0** (Creative Commons Attribution-ShareAlike).
+- **Regénérer le dataset** avec la version corrigée du pipeline (attribution de page exacte, gestion Groq améliorée) pour remplacer `dataset_final.xlsx`.
+- Mettre en place une **relecture humaine** (au moins par échantillonnage) pour faire progresser `validation_humaine`.
+- Traiter manuellement les quelques dizaines d'entrées signalées comme structurellement ambiguës par les scripts de nettoyage.
+
+**Moyen terme**
+
+- Publier le dataset sur une plateforme comme Hugging Face Datasets pour faciliter sa réutilisation par la communauté TAL.
+- Construire une interface de consultation type dictionnaire numérique (recherche par lemme, par sens, par catégorie).
+
+**Long terme**
+
+- Étendre le pipeline à d'autres sources ou d'autres dictionnaires de langues Gur peu dotées.
+- Explorer l'entraînement d'un modèle de traduction Gourmantchéma ↔ Français à partir de ce corpus.
+
+## Remerciements et licence
+
+Merci à toutes les personnes ayant contribué à la relecture, aux tests et à la correction du pipeline au fil du projet. Les conditions de réutilisation du dataset et du code sont précisées avec l'équipe — voir [11. Contact](11-contact.md).
