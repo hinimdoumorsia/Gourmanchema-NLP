@@ -21,7 +21,7 @@ Cette page recense les problèmes réels rencontrés pendant le développement e
 **Solution.**
 
 - Réduction du nombre de workers parallèles à `--workers 1` sur tier gratuit, pour éviter les rejets en cascade par dépassement du quota par minute (TPM), qui gaspillaient du quota journalier en tentatives systématiquement rejetées.
-- **Rotation de plusieurs clés API**, y compris entre plusieurs fournisseurs (Groq, Gemini, OpenRouter), une fois une clé épuisée pour la journée.
+- **Rotation de plusieurs clés API**, y compris entre plusieurs fournisseurs (Groq, Gemini, OpenRouter, Mistral), une fois une clé épuisée pour la journée.
 - Reprise systématique via `--resume` : chaque changement de clé ou de fournisseur reprend exactement là où le run précédent s'est arrêté, sans repayer les blocs déjà réussis (grâce au cache disque, indépendant de la clé utilisée).
 - Ajout d'**OpenRouter** comme quatrième fournisseur pour diversifier les sources de quota gratuit (voir point 6 ci-dessous).
 
@@ -66,3 +66,9 @@ Cette page recense les problèmes réels rencontrés pendant le développement e
 **Constat.** Le PDF source (`data/dictionnaire_gulmance.pdf`, non versionné dans Git car exclu par `.gitignore`) a disparu du dossier `data/` en cours de projet, probablement supprimé par erreur en dehors du dépôt.
 
 **Solution.** Une copie de sauvegarde existait dans un dossier d'expérimentation antérieur (`decoupagePDF/`), qui a permis de restaurer le fichier après vérification d'intégrité (nombre de pages, contenu d'une page test). Ce dossier `decoupagePDF/` (issu d'une expérience de découpage jamais branchée au pipeline réel) mérite d'être conservé comme filet de sécurité, ou à défaut, le PDF source devrait être sauvegardé dans un emplacement partagé de l'équipe en dehors du dépôt Git.
+
+## 11. Attribution de page imprécise sur un bloc multi-pages
+
+**Constat.** Signalé après usage réel du dataset : quand un bloc d'extraction regroupait plusieurs pages, toutes ses entrées héritaient par défaut de la page du **début** du bloc, y compris celles provenant en réalité de la page suivante — gênant pour qui veut vérifier une entrée extraite face au PDF original.
+
+**Solution.** Deux corrections complémentaires : (1) `PageBlockBuilder` insère désormais un marqueur explicite avant le texte de chaque page à l'intérieur d'un bloc, et le LLM attribue chaque entrée au marqueur le plus proche plutôt qu'à la première page par défaut ; (2) `PDFExtractor` détecte automatiquement le numéro de page **réellement imprimé** dans le contenu de chaque page du dictionnaire, ce qui reste fiable même sur un extrait du PDF découpé indépendamment (contrairement à la position physique dans un fichier isolé, qui recommence toujours à 1). Voir [3. Pipeline d'Extraction](03-pipeline.md).

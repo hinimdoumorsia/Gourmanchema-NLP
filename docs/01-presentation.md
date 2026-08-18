@@ -26,7 +26,7 @@ Le pipeline construit dans ce projet :
 
 1. **Extrait** le texte brut du PDF (moteur PyMuPDF, choisi après un comparatif de plusieurs moteurs — voir [3. Pipeline d'Extraction](03-pipeline.md)).
 2. **Segmente** ce texte en blocs cohérents (regroupement de pages).
-3. **Structure** chaque bloc en JSON via un LLM (Claude, Groq/Llama, Gemini ou OpenRouter), qui repère les entrées lexicales, leurs sens, leurs traductions et leurs exemples.
+3. **Structure** chaque bloc en JSON via un LLM (Claude, Groq/Llama, Gemini, OpenRouter ou Mistral), qui repère les entrées lexicales, leurs sens, leurs traductions et leurs exemples.
 4. **Valide** la sortie (schéma Pydantic, détection de doublons, contrôles de qualité).
 5. **Assemble** le résultat final en CSV / XLSX / Parquet.
 

@@ -16,7 +16,7 @@ Le projet GulMuLLM a atteint son objectif principal :
 | Lignes du dataset final | 25 689 |
 | Lemmes uniques | 18 311 |
 | Pages sources couvertes | 1609 / 1609 (100 %) |
-| Fournisseurs LLM intégrés | 4 (Anthropic, Groq, Gemini, OpenRouter) |
+| Fournisseurs LLM intégrés | 5 (Anthropic, Groq, Gemini, OpenRouter, Mistral) |
 | Formats de sortie | CSV, XLSX, Parquet |
 
 ## Impact
@@ -28,7 +28,7 @@ Le projet GulMuLLM a atteint son objectif principal :
 ## Limites actuelles
 
 - **Aucune relecture humaine systématique n'a encore été effectuée** : la colonne `validation_humaine` vaut `non` sur l'ensemble des 25 689 lignes. Le dataset reflète directement la sortie du pipeline automatisé (LLM + validation Pydantic), pas une correction linguistique experte.
-- **Attribution de page approximative** (±1 page) sur les blocs couvrant plusieurs pages (voir [4. Format du Dataset Final](04-format-dataset.md)).
+- **Attribution de page** : imprécise (±1 page) sur `dataset_final.xlsx`, produit avant la correction du pipeline sur ce point ; un nouveau run la résoudrait (voir [4. Format du Dataset Final](04-format-dataset.md)).
 - **Débit d'extraction contraint** par les quotas gratuits des API LLM, ce qui a demandé une gestion active de plusieurs clés/fournisseurs plutôt qu'un traitement en un seul run continu (voir [6. Problèmes Rencontrés et Solutions](06-problemes.md)).
 - Certaines entrées denses (proverbes, exemples multiples imbriqués) restent imparfaitement structurées malgré les scripts de nettoyage — volontairement laissées telles quelles plutôt que "corrigées" par une heuristique risquée.
 
@@ -36,6 +36,7 @@ Le projet GulMuLLM a atteint son objectif principal :
 
 **Court terme**
 
+- **Regénérer le dataset** avec la version corrigée du pipeline (attribution de page exacte, gestion Groq améliorée) pour remplacer `dataset_final.xlsx`.
 - Mettre en place une **relecture humaine** (au moins par échantillonnage) pour faire progresser `validation_humaine`.
 - Traiter manuellement les quelques dizaines d'entrées signalées comme structurellement ambiguës par les scripts de nettoyage.
 

@@ -47,7 +47,7 @@ Toute la configuration passe par un fichier `.env` (voir `.env.example` pour le 
 **Fournisseur LLM**
 
 ```env
-DEFAULT_LLM_PROVIDER=anthropic   # anthropic | groq | gemini | openrouter
+DEFAULT_LLM_PROVIDER=anthropic   # anthropic | groq | gemini | openrouter | mistral
 
 ANTHROPIC_API_KEY=
 ANTHROPIC_MODEL=claude-sonnet-4-6
@@ -62,8 +62,12 @@ GEMINI_MODEL=gemini-1.5-pro
 GEMINI_MAX_TOKENS=8000
 
 OPENROUTER_API_KEY=
-OPENROUTER_MODEL=meta-llama/llama-3.3-70b-instruct:free
+OPENROUTER_MODEL=google/gemini-2.5-pro   # remplacer par un modèle ":free" pour rester en tier gratuit
 OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
+
+MISTRAL_API_KEY=
+MISTRAL_MODEL=mistral-large-latest
+MISTRAL_BASE_URL=https://api.mistral.ai/v1
 ```
 
 **Segmentation**
@@ -73,6 +77,11 @@ SEGMENTATION_STRATEGY=pages   # pages (recommandé) | regex (v1, dictionnaires h
 SEGMENT_TARGET_CHARS=3500
 SEGMENT_MAX_CHARS=6000
 SEGMENT_OVERLAP_CHARS=300
+
+# Numéro de page réellement imprimé dans le contenu de chaque page,
+# détecté automatiquement (plus fiable que la position physique dans le
+# PDF) -- voir 3. Pipeline d'Extraction et 6. Problèmes Rencontrés.
+AUTO_DETECT_PRINTED_PAGE=true
 ```
 
 **Pipeline / robustesse**
@@ -102,13 +111,15 @@ Voir le détail des commandes dans [8. Guide d'Utilisation](08-utilisation.md). 
 |---|---|
 | `--input` | Chemin du PDF source |
 | `--output` | Chemin du CSV de sortie (XLSX et Parquet dérivés automatiquement) |
-| `--provider` | `anthropic` / `groq` / `gemini` / `openrouter` |
+| `--provider` | `anthropic` / `groq` / `gemini` / `openrouter` / `mistral` |
 | `--start-page`, `--end-page` | Plage de pages à traiter (1-indexé) |
 | `--workers` | Nombre d'appels LLM en parallèle |
 | `--resume` | Reprend un run interrompu sans retraiter les blocs déjà réussis |
 | `--dry-run` | Extraction + segmentation uniquement, sans appel LLM (gratuit) |
 | `--segmentation` | `pages` (par défaut) ou `regex` |
 | `--flush-every` | Nombre de blocs entre deux écritures incrémentales du dataset |
+| `--page-offset` | Filet de secours : décalage manuel si la détection automatique du numéro de page imprimé échoue |
+| `--disable-page-autodetect` | Désactive la détection automatique du numéro de page imprimé (repli sur la position physique + `--page-offset`) |
 
 ## Tests
 

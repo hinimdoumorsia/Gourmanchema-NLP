@@ -27,7 +27,7 @@ Ce projet construit le premier dataset structuré librement réutilisable pour l
 
 ## Pipeline d'extraction
 
-Le dataset est construit à partir du dictionnaire PDF via un pipeline en 5 étapes : extraction du texte natif (PyMuPDF), segmentation en blocs, structuration par LLM (Anthropic / Groq / Gemini / OpenRouter), validation qualité (Pydantic), puis assemblage du dataset final. Voir [3. Pipeline d'Extraction](03-pipeline.md) pour le détail.
+Le dataset est construit à partir du dictionnaire PDF via un pipeline en 5 étapes : extraction du texte natif (PyMuPDF), segmentation en blocs, structuration par LLM (Anthropic / Groq / Gemini / OpenRouter / Mistral), validation qualité (Pydantic), puis assemblage du dataset final. Voir [3. Pipeline d'Extraction](03-pipeline.md) pour le détail.
 
 ## Pour commencer
 
