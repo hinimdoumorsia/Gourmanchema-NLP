@@ -2,11 +2,6 @@
 PyMuPDF>=1.24.0
 pytesseract>=0.3.10
 Pillow>=10.0.0
-# nécessite aussi le binaire système "pdftotext" (paquet poppler-utils) :
-#   Ubuntu/Debian : sudo apt install poppler-utils
-#   macOS         : brew install poppler
-# utilisé comme second moteur de secours léger avant l'OCR (voir config.py
-# SECONDARY_ENGINE_ENABLED) et par scripts/benchmark_extraction.py.
 
 # --- LLM clients ---
 anthropic>=0.40.0
@@ -17,7 +12,6 @@ google-generativeai>=0.8.0
 pydantic>=2.7.0
 pandas>=2.2.0
 openpyxl>=3.1.0
-pyarrow>=17.0.0           # export .parquet du dataset
 
 # --- Configuration ---
 python-dotenv>=1.0.1
@@ -25,11 +19,6 @@ python-dotenv>=1.0.1
 # --- Tests ---
 pytest>=8.0.0
 pytest-mock>=3.14.0
-
-# --- Benchmark d'extraction (scripts/benchmark_extraction.py uniquement) ---
-# Optionnel : non requis pour faire tourner le pipeline lui-même, seulement
-# pour ré-exécuter le comparatif de moteurs sur un nouveau PDF source.
-pdfplumber>=0.11.0
 
 #frontend
 flask>=3.0.0

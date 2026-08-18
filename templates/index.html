@@ -171,14 +171,6 @@
                 {{ p }} {% if not configured[p] %}(clé API manquante){% endif %}
               </option>
             {% endfor %}
-            <!-- Open Router ajouté manuellement -->
-            <option value="openrouter" {% if "openrouter" == default_provider %}selected{% endif %}>
-              Open Router {% if not configured.get("openrouter", False) %}(clé API manquante){% endif %}
-            </option>
-            <!-- Mistral ajouté manuellement -->
-            <option value="mistral" {% if "mistral" == default_provider %}selected{% endif %}>
-              Mistral {% if not configured.get("mistral", False) %}(clé API manquante){% endif %}
-            </option>
           </select>
         </div>
         <div>
@@ -208,7 +200,6 @@
     <div class="downloads">
       <a id="dl-csv" href="#" download>⬇ Télécharger dataset.csv</a>
       <a id="dl-xlsx" href="#" download>⬇ Télécharger dataset.xlsx</a>
-      <a id="dl-parquet" href="#" download>⬇ Télécharger dataset.parquet</a>
     </div>
 
     <div class="table-scroll">
@@ -265,7 +256,6 @@ function renderResults(data) {
 
   document.getElementById("dl-csv").href = data.csv_download;
   document.getElementById("dl-xlsx").href = data.xlsx_download;
-  document.getElementById("dl-parquet").href = data.parquet_download;
 
   const head = document.getElementById("preview-head");
   const body = document.getElementById("preview-body");

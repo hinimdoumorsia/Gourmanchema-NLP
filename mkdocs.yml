@@ -1,6 +1,6 @@
 site_name: Dataset Gourmenchéma - Extraction NLP
 site_description: Documentation complète du pipeline d'extraction de données pour la langue Gourmenchéma
-site_author: Équipe GulMuLLM (Hinimdou Morsia Guitdam, Abdoul Aziz Balma, Djibril Sall)
+site_author: Ton Nom
 
 theme:
   name: material

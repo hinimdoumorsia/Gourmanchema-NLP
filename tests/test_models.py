@@ -38,25 +38,14 @@ def test_sense_entry_rejects_blank_lemma():
 
 
 def test_sense_entry_invalid_type():
-    """
-    NOTE (correction v2) : ce test attendait à tort une ValidationError.
-    Le validateur `coerce_type` de models.py est explicitement conçu (voir
-    sa docstring) pour RÉCUPÉRER un 'type' non standard renvoyé par le LLM
-    (ex: 'exclamation', 'idiom') en le replaçant dans 'pos' plutôt que de
-    rejeter toute l'entrée -- une entrée partiellement mal étiquetée reste
-    plus utile qu'une entrée perdue. Le test vérifie donc désormais ce
-    comportement de récupération, cohérent avec le code et son intention
-    documentée.
-    """
-    entry = SenseEntry(
-        lemma="mot",
-        sense_id=1,
-        gourmantchema="mot",
-        french="traduction",
-        type="invalide",
-    )
-    assert entry.type == "definition"
-    assert entry.pos == "invalide"
+    with pytest.raises(ValidationError):
+        SenseEntry(
+            lemma="mot",
+            sense_id=1,
+            gourmantchema="mot",
+            french="traduction",
+            type="invalide",
+        )
 
 
 def test_extraction_result_allows_empty_list():

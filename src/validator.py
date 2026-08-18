@@ -36,13 +36,6 @@ _SUSPICIOUS_PATTERNS = [
     re.compile(r"[|]{2,}"),         # artefacts de colonnes OCR
     re.compile(r"\b[A-Z]{6,}\b"),   # blocs de majuscules suspects (souvent en-têtes mal coupés)
 ]
-# caractères/diacritiques attendus en Gourmantchéma : leur absence totale
-# dans le champ 'gourmantchema' d'une entrée qui devrait en contenir est un
-# signal (faible, informatif seulement) qu'un caractère tonal a pu être
-# perdu lors de l'extraction ou de la structuration LLM. Volontairement
-# non bloquant : beaucoup de lemmes courts n'ont légitimement aucun de ces
-# caractères.
-_GOURMANTCHEMA_SPECIAL_CHARS = set("ŋɲɛɔʼàáâèéêìíîòóôùúûñ")
 
 
 @dataclass
@@ -74,7 +67,7 @@ class QualityValidator:
         self.log_path = Path(log_path)
         self.errors_path.parent.mkdir(parents=True, exist_ok=True)
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
-        self._seen_keys: set[Tuple[str, str]] = set()
+        self._seen_keys: set[Tuple[str, int, str]] = set()
 
     # -- Contrôles unitaires -------------------------------------------------
     @staticmethod
@@ -89,18 +82,8 @@ class QualityValidator:
         )
         return any(p.search(text_blob) for p in _SUSPICIOUS_PATTERNS)
 
-    @staticmethod
-    def _has_gourmantchema_special_char(text: str) -> bool:
-        return any(c in _GOURMANTCHEMA_SPECIAL_CHARS for c in text)
-
-    def _dedup_key(self, entry: SenseEntry) -> Tuple[str, str]:
-        # NOTE v2 : la clé n'inclut plus sense_id. Avec la segmentation par
-        # pages + chevauchement contextuel, une même entrée peut être vue
-        # deux fois (une fois en fin de bloc N, une fois en tête de bloc
-        # N+1 en tant que contexte) et le LLM peut lui attribuer un
-        # sense_id différent d'un appel à l'autre. (lemme, gourmantchema)
-        # normalisés suffisent à identifier un doublon réel dans ce cas.
-        return (entry.lemma.strip().lower(), entry.gourmantchema.strip().lower())
+    def _dedup_key(self, entry: SenseEntry) -> Tuple[str, int, str]:
+        return (entry.lemma.strip().lower(), entry.sense_id, entry.gourmantchema.strip().lower())
 
     # -- Validation d'un lot ---------------------------------------------------
     def validate_batch(self, raw_dicts: List[dict]) -> ValidationReport:

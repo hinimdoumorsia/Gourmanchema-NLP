@@ -1,48 +1,42 @@
-# Projet GulMuLLM — Dataset Gourmantchéma
+# Projet GulMuLLM - Dataset Gourmenchéma
 
-Bienvenue sur la documentation du projet **GulMuLLM** (Gourmantchéma Language Learning Model).
+Bienvenue sur la documentation du projet **GulMuLLM** (Gourmenchéma Language Learning Model).
 
-Ce projet construit le premier dataset structuré librement réutilisable pour la langue **Gourmantchéma** (Gulmancema), une langue Gur parlée par environ 1,1 à 1,5 million de personnes au Burkina Faso, au Togo, au Niger et au Bénin.
+Ce projet vise à construire le premier dataset structuré pour la langue **Gourmenchéma** (Gulmancema), une langue Gur parlée au Burkina Faso, au Togo et au Bénin.
 
 ---
 
 ## Objectifs du projet
 
-- ✅ Transformer un dictionnaire papier Gourmantchéma ⇄ Français ⇄ Anglais (PDF) en un corpus structuré et exploitable
-- ✅ Développer un pipeline d'extraction reproductible, piloté par LLM, avec support multi-fournisseurs
-- ✅ Fournir une ressource pour le Traitement Automatique des Langues (TAL) sur une langue peu dotée
-- ✅ Préserver et valoriser le patrimoine linguistique gourmantché
+- ✅ Créer un corpus textuel et audio pour la langue Gourmenchéma
+- ✅ Développer un pipeline d'extraction automatisé
+- ✅ Fournir des ressources pour le Traitement Automatique des Langues (TAL)
+- ✅ Préserver et valoriser le patrimoine linguistique burkinabé
 
 ---
 
-## Le dataset en un coup d'œil
+## Structure du dataset
 
-| Élément | Valeur |
-|---|---|
-| **Volume** | 25 689 lignes (18 496 définitions + 7 193 exemples), 18 311 lemmes uniques |
-| **Langues** | Gourmantchéma ↔ Français ↔ Anglais |
-| **Formats** | CSV, XLSX, Parquet |
-| **Source** | Dictionnaire papier numérisé (PDF, 1609 pages, born-digital) |
-| **Couverture** | Intégralité des 1609 pages du dictionnaire |
+| Élément | Description |
+|---------|-------------|
+| **Volume** | ~100 000 paires de phrases |
+| **Langues** | Gourmenchéma ↔ Français |
+| **Formats** | JSONL, CSV |
+| **Sources** | Bible, dictionnaires, archives radio |
+| **Thèmes** | Religion, quotidien, agriculture, éducation |
+
+---
 
 ## Pipeline d'extraction
 
-Le dataset est construit à partir du dictionnaire PDF via un pipeline en 5 étapes : extraction du texte natif (PyMuPDF), segmentation en blocs, structuration par LLM (Anthropic / Groq / Gemini / OpenRouter / Mistral), validation qualité (Pydantic), puis assemblage du dataset final. Voir [3. Pipeline d'Extraction](03-pipeline.md) pour le détail.
-
-## Pour commencer
-
-- Nouveau sur le projet ? Commencez par [1. Présentation du Projet](01-presentation.md).
-- Vous voulez utiliser le dataset ou relancer le pipeline ? Voir [8. Guide d'Utilisation](08-utilisation.md).
-- Une erreur ou un comportement inattendu ? Voir [6. Problèmes Rencontrés et Solutions](06-problemes.md).
+Le dataset est construit à partir de plusieurs sources documentaires et suit un pipeline d'extraction, de nettoyage et de structuration des données.
 
 ---
 
 ## Équipe et contributeurs
 
-Ce travail a été réalisé par l'équipe **GulMuLLM**, composée de :
+Ce travail a été réalisé par l'équipe **GulMu-LLM**, composée de :
 
 - **Hinimdou Morsia Guitdam**
 - **Abdoul Aziz Balma**
-- **Djibril Sall**
-
-Chaque membre a pris en charge l'extraction d'environ un tiers du dictionnaire (~536 pages), avant fusion des trois portions en un dataset unique.
+- **Djibril Salle** 

@@ -40,7 +40,7 @@ logger = logging.getLogger("webapp")
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024  # 50 Mo max
 
-ALLOWED_PROVIDERS = ["anthropic", "groq", "gemini", "openrouter", "mistral"]
+ALLOWED_PROVIDERS = ["anthropic", "groq", "gemini"]
 
 
 @app.route("/")

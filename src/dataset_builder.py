@@ -94,23 +94,18 @@ class DatasetBuilder:
         entries: List[SenseEntry],
         csv_name: str = "dataset.csv",
         xlsx_name: str = "dataset.xlsx",
-        parquet_name: str = "dataset.parquet",
     ) -> pd.DataFrame:
         rows = senses_to_rows(entries)
         df = rows_to_dataframe(rows)
 
         csv_path = self.output_dir / csv_name
         xlsx_path = self.output_dir / xlsx_name
-        parquet_path = self.output_dir / parquet_name
 
         df.to_csv(csv_path, index=False, encoding="utf-8-sig")
         logger.info("Dataset CSV écrit: %s (%d lignes)", csv_path, len(df))
 
         self._write_xlsx(df, xlsx_path)
         logger.info("Dataset XLSX écrit: %s (%d lignes)", xlsx_path, len(df))
-
-        df.to_parquet(parquet_path, index=False)
-        logger.info("Dataset Parquet écrit: %s (%d lignes)", parquet_path, len(df))
 
         return df
 
@@ -133,7 +128,6 @@ class DatasetBuilder:
         entries: List[SenseEntry],
         csv_name: str = "dataset.csv",
         xlsx_name: str = "dataset.xlsx",
-        parquet_name: str = "dataset.parquet",
     ) -> pd.DataFrame:
         """
         Ajoute de nouvelles entrées à un dataset existant (utile pour un
@@ -153,5 +147,4 @@ class DatasetBuilder:
 
         combined.to_csv(csv_path, index=False, encoding="utf-8-sig")
         self._write_xlsx(combined, self.output_dir / xlsx_name)
-        combined.to_parquet(self.output_dir / parquet_name, index=False)
         return combined
