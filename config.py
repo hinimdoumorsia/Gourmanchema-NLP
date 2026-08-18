@@ -123,6 +123,21 @@ class Settings:
         )
     )
 
+    # -- OpenRouter ------------------------------------------------------------
+    # API compatible OpenAI, quota gratuit indépendant de Groq/Gemini (utile
+    # pour répartir la charge sur plusieurs fournisseurs en tier gratuit).
+    openrouter: LLMProviderConfig = field(
+        default_factory=lambda: LLMProviderConfig(
+            name="openrouter",
+            api_key=os.getenv("OPENROUTER_API_KEY"),
+            model=os.getenv("OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct:free"),
+            base_url=os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"),
+            max_tokens=_get_int("OPENROUTER_MAX_TOKENS", 8000),
+            temperature=_get_float("OPENROUTER_TEMPERATURE", 0.0),
+            timeout=_get_int("OPENROUTER_TIMEOUT", 60),
+        )
+    )
+
     # -- OCR ----------------------------------------------------------------
     ocr_enabled: bool = field(default_factory=lambda: _get_bool("OCR_ENABLED", True))
     ocr_lang: str = field(default_factory=lambda: os.getenv("OCR_LANG", "fra+eng"))
@@ -185,6 +200,7 @@ class Settings:
             "claude": self.anthropic,
             "groq": self.groq,
             "gemini": self.gemini,
+            "openrouter": self.openrouter,
         }
         if name not in mapping:
             raise ValueError(

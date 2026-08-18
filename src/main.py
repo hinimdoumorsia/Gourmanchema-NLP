@@ -113,7 +113,7 @@ def parse_args(argv: List[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--provider",
         default=None,
-        choices=["anthropic", "claude", "groq", "gemini"],
+        choices=["anthropic", "claude", "groq", "gemini", "openrouter"],
         help="Fournisseur LLM à utiliser (défaut: valeur de DEFAULT_LLM_PROVIDER dans .env).",
     )
     parser.add_argument("--start-page", type=int, default=1, help="Première page à traiter (1-indexé).")
@@ -160,6 +160,7 @@ def run(args: argparse.Namespace) -> int:
     output_dir = output_csv.parent
     output_dir.mkdir(parents=True, exist_ok=True)
     xlsx_name = output_csv.with_suffix(".xlsx").name
+    parquet_name = output_csv.with_suffix(".parquet").name
 
     log_path = LOG_DIR / "pipeline.log"
     setup_logging(log_path, args.log_level)
@@ -263,14 +264,24 @@ def run(args: argparse.Namespace) -> int:
                         total_errors,
                     )
                     if pending_entries:
-                        builder.append(pending_entries, csv_name=output_csv.name, xlsx_name=xlsx_name)
+                        builder.append(
+                            pending_entries,
+                            csv_name=output_csv.name,
+                            xlsx_name=xlsx_name,
+                            parquet_name=parquet_name,
+                        )
                         pending_entries = []
                     tracker.save()
 
     # flush final (sécurité si le dernier lot n'était pas un multiple de flush-every)
     logger.info("Étape 3/4 : écriture finale du dataset...")
     if pending_entries:
-        builder.append(pending_entries, csv_name=output_csv.name, xlsx_name=xlsx_name)
+        builder.append(
+            pending_entries,
+            csv_name=output_csv.name,
+            xlsx_name=xlsx_name,
+            parquet_name=parquet_name,
+        )
     tracker.save()
 
     logger.info("Étape 4/4 : terminé.")

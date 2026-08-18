@@ -6,7 +6,7 @@ le structurer en JSON strict, conforme au schéma models.SenseEntry.
 
 Points clés :
 - Prompt strict interdisant toute invention de traduction.
-- Support multi-fournisseurs : Anthropic (Claude), Groq, Gemini —
+- Support multi-fournisseurs : Anthropic (Claude), Groq, Gemini, OpenRouter —
   chacun encapsulé derrière une interface commune `LLMClient`.
 - Cache systématique (via cache.ExtractionCache) pour ne jamais repayer
   un bloc déjà traité.
@@ -138,8 +138,8 @@ class AnthropicClient(LLMClient):
         return "".join(parts)
 
 
-class GroqClient(LLMClient):
-    """Groq expose une API compatible OpenAI."""
+class OpenAICompatibleClient(LLMClient):
+    """Client générique pour toute API compatible OpenAI (Groq, OpenRouter...)."""
 
     def __init__(self, config: LLMProviderConfig):
         super().__init__(config)
@@ -191,7 +191,8 @@ def build_client(provider_name: Optional[str] = None) -> LLMClient:
         )
     mapping = {
         "anthropic": AnthropicClient,
-        "groq": GroqClient,
+        "groq": OpenAICompatibleClient,
+        "openrouter": OpenAICompatibleClient,
         "gemini": GeminiClient,
     }
     cls = mapping[config.name]
