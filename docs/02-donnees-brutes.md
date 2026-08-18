@@ -1,14 +1,17 @@
 # 2. Sources des Données Brutes
 
-## Une source unique : le dictionnaire papier numérisé
+## Sources utilisées
 
-Contrairement à d'autres projets de constitution de corpus (qui combinent souvent plusieurs sources : Bible, radio, réseaux sociaux, manuels scolaires…), ce projet repose sur **une source unique et fiable** :
+Le projet ne se limite pas à une seule source : l'objectif est d'élargir progressivement le corpus. Voici les sources traitées ou en cours de traitement à ce stade :
 
-| Source | Fichier | Format | Pages | Statut |
-|---|---|---|---|---|
-| Dictionnaire Gourmantchéma ⇄ Français ⇄ Anglais | `dictionnaire_gulmance.pdf` | PDF, 2 colonnes | 1609 | ✅ Traité intégralement |
+| Source | Fichier | Format | Statut |
+|---|---|---|---|
+| Dictionnaire Gourmantchéma ⇄ Français ⇄ Anglais | `dictionnaire_gulmance.pdf` | PDF, 2 colonnes, 1609 pages | ✅ Traité intégralement |
+| Bible en Gourmantchéma | — | — | 🔄 Extraction en cours |
 
-Ce choix a une conséquence importante sur toute la suite du pipeline : **il n'y a pas d'étape de collecte/scraping**, et la qualité du texte source est excellente (voir ci-dessous), ce qui a permis de concentrer tout l'effort d'ingénierie sur l'étape de **structuration**, pas sur le nettoyage de bruit.
+D'autres sources sont activement recherchées pour continuer à faire grossir le dataset ; cette page sera mise à jour au fur et à mesure qu'elles seront identifiées et traitées.
+
+Pour le dictionnaire (première source traitée), le texte source était déjà numérique et de bonne qualité (voir ci-dessous), ce qui a permis de concentrer l'effort d'ingénierie sur l'étape de **structuration** plutôt que sur le nettoyage de bruit.
 
 ## Caractéristiques du PDF source
 
@@ -32,7 +35,3 @@ Le dictionnaire (1609 pages) a été **divisé en trois plages de pages à peu p
 | Membre 3 | pages 1074 – 1609 |
 
 Les trois portions ont ensuite été **fusionnées** en un seul dataset final (`dataset_final.xlsx`), qui couvre l'intégralité du document (pages 1 à 1609).
-
-## Ce qui a été volontairement écarté
-
-Un ancien dossier d'expérimentation (`decoupagePDF/`, découpage du PDF en centaines de mini-fichiers de 2 pages) avait été exploré en amont du projet mais n'a jamais été branché au pipeline réel : il a été laissé de côté au profit d'une segmentation directement pilotée par `PyMuPDF` sur le PDF source complet (voir [3. Pipeline d'Extraction](03-pipeline.md)).

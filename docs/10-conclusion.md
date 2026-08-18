@@ -4,7 +4,7 @@
 
 Le projet GulMuLLM a atteint son objectif principal :
 
-- ✅ Construire un **dataset structuré Gourmantchéma ⇄ Français ⇄ Anglais**, à partir de l'unique source disponible (dictionnaire papier numérisé de 1609 pages).
+- ✅ Construire un **dataset structuré Gourmantchéma ⇄ Français ⇄ Anglais**, à partir d'un premier dictionnaire papier numérisé (1609 pages) — voir [2. Sources des Données Brutes](02-donnees-brutes.md) pour les autres sources en cours d'ajout.
 - ✅ Développer un **pipeline d'extraction reproductible et documenté**, capable de repartir sur un autre dictionnaire similaire.
 - ✅ Couvrir l'**intégralité du document source**, malgré des contraintes fortes de quotas d'API gratuits.
 - ✅ Produire une documentation destinée à faciliter la réutilisation du dataset et du pipeline.
@@ -16,8 +16,8 @@ Le projet GulMuLLM a atteint son objectif principal :
 | Lignes du dataset final | 25 689 |
 | Lemmes uniques | 18 311 |
 | Pages sources couvertes | 1609 / 1609 (100 %) |
-| Fournisseurs LLM intégrés | 5 (Anthropic, Groq, Gemini, OpenRouter, Mistral) |
-| Formats de sortie | CSV, XLSX, Parquet |
+| Fournisseurs LLM intégrés | 3 (Anthropic, Groq, Gemini) |
+| Formats de sortie | CSV, XLSX |
 
 ## Impact
 

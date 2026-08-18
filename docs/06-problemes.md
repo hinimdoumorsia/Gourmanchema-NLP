@@ -21,9 +21,8 @@ Cette page recense les problèmes réels rencontrés pendant le développement e
 **Solution.**
 
 - Réduction du nombre de workers parallèles à `--workers 1` sur tier gratuit, pour éviter les rejets en cascade par dépassement du quota par minute (TPM), qui gaspillaient du quota journalier en tentatives systématiquement rejetées.
-- **Rotation de plusieurs clés API**, y compris entre plusieurs fournisseurs (Groq, Gemini, OpenRouter, Mistral), une fois une clé épuisée pour la journée.
+- **Rotation de plusieurs clés API**, y compris entre plusieurs fournisseurs (Groq, Gemini), une fois une clé épuisée pour la journée.
 - Reprise systématique via `--resume` : chaque changement de clé ou de fournisseur reprend exactement là où le run précédent s'est arrêté, sans repayer les blocs déjà réussis (grâce au cache disque, indépendant de la clé utilisée).
-- Ajout d'**OpenRouter** comme quatrième fournisseur pour diversifier les sources de quota gratuit (voir point 6 ci-dessous).
 
 ## 4. Réponses JSON tronquées
 
@@ -45,29 +44,23 @@ Cette page recense les problèmes réels rencontrés pendant le développement e
 
 ## 7. Modèles gratuits qui disparaissent ou changent sans préavis
 
-**Constat.** Plusieurs modèles utilisés en cours de projet sont devenus indisponibles gratuitement en cours de route : `gemini-1.5-pro` (retiré du tier gratuit), `gemini-2.5-flash` ("no longer available to new users"), le modèle gratuit `meta-llama/llama-3.3-70b-instruct:free` d'OpenRouter (retiré de l'offre gratuite). Le SDK Python `google-generativeai` est lui-même officiellement déprécié par Google en cours de projet.
+**Constat.** Plusieurs modèles utilisés en cours de projet sont devenus indisponibles gratuitement en cours de route : `gemini-1.5-pro` (retiré du tier gratuit), `gemini-2.5-flash` ("no longer available to new users"). Le SDK Python `google-generativeai` est lui-même officiellement déprécié par Google en cours de projet.
 
-**Solution.** Configuration du modèle **entièrement paramétrable par variable d'environnement** (`GROQ_MODEL`, `GEMINI_MODEL`, `OPENROUTER_MODEL`), permettant de basculer sur un modèle encore disponible sans modifier le code. Vérification régulière de la disponibilité réelle des modèles gratuits (ex. liste des modèles `:free` d'OpenRouter via son API publique) plutôt que de se fier à une documentation qui change vite.
+**Solution.** Configuration du modèle **entièrement paramétrable par variable d'environnement** (`GROQ_MODEL`, `GEMINI_MODEL`), permettant de basculer sur un modèle encore disponible sans modifier le code. Vérification régulière de la disponibilité réelle des modèles gratuits plutôt que de se fier à une documentation qui change vite.
 
-## 8. Modèles gratuits d'OpenRouter trop lents pour être exploitables
-
-**Constat.** Malgré un quota théorique attractif (50 requêtes gratuites/jour, sans achat de crédit), plusieurs modèles gratuits testés sur OpenRouter (`openai/gpt-oss-20b:free`, `google/gemma-4-26b-a4b-it:free`) ont montré des temps de réponse de **4 à 7 minutes par appel**, avec des réponses parfois vides — la capacité de calcul allouée au tier gratuit étant fortement mutualisée.
-
-**Solution.** OpenRouter reste intégré au pipeline (utile si un modèle gratuit plus rapide apparaît), mais n'a pas été retenu comme source principale de débit pour ce projet : Groq et Gemini, malgré leurs quotas plus stricts, sont restés plus rapides et fiables en pratique.
-
-## 9. Clés API corrompues par des caractères visuellement identiques
+## 8. Clés API corrompues par des caractères visuellement identiques
 
 **Constat.** Une clé API copiée-collée s'est retrouvée avec plusieurs caractères latins remplacés par des homoglyphes cyrilliques visuellement indiscernables (ex. `і` cyrillique au lieu de `i` latin, `Н` au lieu de `H`, `С` au lieu de `C`), rendant l'authentification systématiquement invalide sans que l'erreur soit visible à l'œil nu dans un éditeur.
 
 **Solution.** Vérification systématique de la clé (longueur attendue, absence de caractères non-ASCII) avant chaque tentative d'utilisation ; en cas d'échec d'authentification, comparaison caractère par caractère plutôt que de supposer une clé simplement révoquée.
 
-## 10. Fichier source supprimé accidentellement en cours de projet
+## 9. Fichier source supprimé accidentellement en cours de projet
 
 **Constat.** Le PDF source (`data/dictionnaire_gulmance.pdf`, non versionné dans Git car exclu par `.gitignore`) a disparu du dossier `data/` en cours de projet, probablement supprimé par erreur en dehors du dépôt.
 
 **Solution.** Une copie de sauvegarde existait dans un dossier d'expérimentation antérieur (`decoupagePDF/`), qui a permis de restaurer le fichier après vérification d'intégrité (nombre de pages, contenu d'une page test). Ce dossier `decoupagePDF/` (issu d'une expérience de découpage jamais branchée au pipeline réel) mérite d'être conservé comme filet de sécurité, ou à défaut, le PDF source devrait être sauvegardé dans un emplacement partagé de l'équipe en dehors du dépôt Git.
 
-## 11. Attribution de page imprécise sur un bloc multi-pages
+## 10. Attribution de page imprécise sur un bloc multi-pages
 
 **Constat.** Signalé après usage réel du dataset : quand un bloc d'extraction regroupait plusieurs pages, toutes ses entrées héritaient par défaut de la page du **début** du bloc, y compris celles provenant en réalité de la page suivante — gênant pour qui veut vérifier une entrée extraite face au PDF original.
 

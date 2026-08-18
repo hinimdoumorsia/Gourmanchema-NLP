@@ -31,17 +31,15 @@ Le pipeline ne fait **aucun calcul local lourd** : l'extraction PDF est rapide (
 
 ## Ressources externes : clés API LLM
 
-Le pipeline nécessite **au moins une** clé API parmi les cinq fournisseurs supportés. En pratique, sur des dictionnaires volumineux, **disposer de plusieurs clés (voire de plusieurs fournisseurs)** accélère fortement le traitement, les tiers gratuits étant restrictifs (voir [6. Problèmes Rencontrés et Solutions](06-problemes.md)).
+Le pipeline nécessite **au moins une** clé API parmi les trois fournisseurs supportés. En pratique, sur des dictionnaires volumineux, **disposer de plusieurs clés (voire de plusieurs fournisseurs)** accélère fortement le traitement, les tiers gratuits étant restrictifs (voir [6. Problèmes Rencontrés et Solutions](06-problemes.md)).
 
 | Fournisseur | Tier gratuit | Où obtenir une clé |
 |---|---|---|
 | **Anthropic (Claude)** | Non — payant | console.anthropic.com |
 | **Groq (Llama 3.3 70B)** | Oui, quota journalier limité | console.groq.com |
 | **Gemini** | Oui, quota par modèle très limité selon le modèle | ai.google.dev |
-| **OpenRouter** | Modèles suffixés `:free` disponibles, mais capacité de calcul mutualisée et parfois lente ; le modèle par défaut du projet n'est **pas** gratuit, à changer explicitement pour rester en tier gratuit | openrouter.ai |
-| **Mistral** | Non — payant | console.mistral.ai |
 
 ## Documentation
 
 - Documentation projet (ce site).
-- README et journal des changements (`CHANGES_V2.md`) dans le dépôt du code.
+- README dans le dépôt du code.

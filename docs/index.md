@@ -21,13 +21,13 @@ Ce projet construit le premier dataset structuré librement réutilisable pour l
 |---|---|
 | **Volume** | 25 689 lignes (18 496 définitions + 7 193 exemples), 18 311 lemmes uniques |
 | **Langues** | Gourmantchéma ↔ Français ↔ Anglais |
-| **Formats** | CSV, XLSX, Parquet |
-| **Source** | Dictionnaire papier numérisé (PDF, 1609 pages, born-digital) |
+| **Formats** | CSV, XLSX |
+| **Source** | Dictionnaire papier numérisé (PDF, 1609 pages, born-digital) — première source traitée, voir [2. Sources des Données Brutes](02-donnees-brutes.md) pour les autres sources en cours d'ajout |
 | **Couverture** | Intégralité des 1609 pages du dictionnaire |
 
 ## Pipeline d'extraction
 
-Le dataset est construit à partir du dictionnaire PDF via un pipeline en 5 étapes : extraction du texte natif (PyMuPDF), segmentation en blocs, structuration par LLM (Anthropic / Groq / Gemini / OpenRouter / Mistral), validation qualité (Pydantic), puis assemblage du dataset final. Voir [3. Pipeline d'Extraction](03-pipeline.md) pour le détail.
+Le dataset est construit à partir du dictionnaire PDF via un pipeline en 5 étapes : extraction du texte natif (PyMuPDF), segmentation en blocs, structuration par LLM (Anthropic / Groq / Gemini), validation qualité (Pydantic), puis assemblage du dataset final. Voir [3. Pipeline d'Extraction](03-pipeline.md) pour le détail.
 
 ## Pour commencer
 

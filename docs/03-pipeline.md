@@ -12,7 +12,7 @@ Le pipeline est orchestré par `src/main.py` et organisé en modules indépendan
 | Module | Rôle |
 |---|---|
 | `src/pdf_extractor.py` | Lit le PDF, extrait le texte (PyMuPDF), nettoie, découpe en blocs |
-| `src/llm_extractor.py` | Envoie chaque bloc au LLM (Anthropic / Groq / Gemini / OpenRouter / Mistral), parse la réponse JSON |
+| `src/llm_extractor.py` | Envoie chaque bloc au LLM (Anthropic / Groq / Gemini), parse la réponse JSON |
 | `src/models.py` | Schéma Pydantic des entrées lexicales (validation de structure) |
 | `src/validator.py` | Contrôle qualité (traductions manquantes, doublons, diacritiques suspectes) |
 | `src/dataset_builder.py` | Agrège les entrées validées en CSV / XLSX / Parquet |
@@ -60,13 +60,11 @@ Chaque bloc de texte brut est envoyé à un LLM avec un prompt système strict q
 - explique la structure attendue en sortie (JSON avec liste d'entrées lexicales, chacune ayant sens, traductions FR/EN, notes grammaticales, synonymes, exemples) ;
 - explique comment traiter le chevauchement contextuel entre blocs sans le re-structurer inutilement.
 
-**Multi-fournisseur.** Le module encapsule cinq fournisseurs LLM derrière une interface commune (`LLMClient`) :
+**Multi-fournisseur.** Le module encapsule trois fournisseurs LLM derrière une interface commune (`LLMClient`) :
 
 - **Anthropic (Claude)** — qualité la plus fiable, payant.
-- **Groq (Llama 3.3 70B)** — tier gratuit, mais quota journalier restrictif (voir [6. Problèmes Rencontrés](06-problemes.md)). Le client calcule dynamiquement `max_tokens` en fonction de la taille réelle du prompt envoyé, pour éviter les rejets 413 (le tier gratuit Groq compte prompt + tokens de réponse réservés dans la même limite par minute).
+- **Groq (Llama 3.3 70B)** — tier gratuit, mais quota journalier restrictif (voir [6. Problèmes Rencontrés](06-problemes.md)).
 - **Gemini** — tier gratuit, quota par modèle et par jour.
-- **OpenRouter** — passerelle vers de nombreux modèles (dont certains gratuits, suffixés `:free`), ajoutée en cours de projet pour diversifier les sources de quota.
-- **Mistral** — fournisseur supplémentaire, ajouté pour les mêmes raisons de diversification.
 
 Le fournisseur est sélectionnable via `--provider` en ligne de commande, ou par défaut dans `.env` (`DEFAULT_LLM_PROVIDER`).
 

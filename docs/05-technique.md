@@ -32,7 +32,7 @@ GulMuLLM/
 | Bibliothèque | Rôle |
 |---|---|
 | `PyMuPDF` | Extraction du texte natif du PDF |
-| `anthropic`, `openai`, `google-generativeai` | Clients des fournisseurs LLM (le client `openai` sert aussi pour Groq et OpenRouter, tous deux compatibles API OpenAI) |
+| `anthropic`, `openai`, `google-generativeai` | Clients des fournisseurs LLM (le client `openai` sert aussi pour Groq, compatible API OpenAI) |
 | `pydantic` | Validation stricte du schéma des entrées lexicales |
 | `pandas`, `openpyxl`, `pyarrow` | Construction et export du dataset (CSV / XLSX / Parquet) |
 | `python-dotenv` | Chargement de la configuration depuis `.env` |
@@ -47,7 +47,7 @@ Toute la configuration passe par un fichier `.env` (voir `.env.example` pour le 
 **Fournisseur LLM**
 
 ```env
-DEFAULT_LLM_PROVIDER=anthropic   # anthropic | groq | gemini | openrouter | mistral
+DEFAULT_LLM_PROVIDER=anthropic   # anthropic | groq | gemini
 
 ANTHROPIC_API_KEY=
 ANTHROPIC_MODEL=claude-sonnet-4-6
@@ -60,14 +60,6 @@ GROQ_MAX_TOKENS=8000
 GEMINI_API_KEY=
 GEMINI_MODEL=gemini-1.5-pro
 GEMINI_MAX_TOKENS=8000
-
-OPENROUTER_API_KEY=
-OPENROUTER_MODEL=google/gemini-2.5-pro   # remplacer par un modèle ":free" pour rester en tier gratuit
-OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
-
-MISTRAL_API_KEY=
-MISTRAL_MODEL=mistral-large-latest
-MISTRAL_BASE_URL=https://api.mistral.ai/v1
 ```
 
 **Segmentation**
@@ -111,7 +103,7 @@ Voir le détail des commandes dans [8. Guide d'Utilisation](08-utilisation.md). 
 |---|---|
 | `--input` | Chemin du PDF source |
 | `--output` | Chemin du CSV de sortie (XLSX et Parquet dérivés automatiquement) |
-| `--provider` | `anthropic` / `groq` / `gemini` / `openrouter` / `mistral` |
+| `--provider` | `anthropic` / `groq` / `gemini` |
 | `--start-page`, `--end-page` | Plage de pages à traiter (1-indexé) |
 | `--workers` | Nombre d'appels LLM en parallèle |
 | `--resume` | Reprend un run interrompu sans retraiter les blocs déjà réussis |
