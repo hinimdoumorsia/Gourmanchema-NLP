@@ -40,7 +40,7 @@ logger = logging.getLogger("webapp")
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024  # 50 Mo max
 
-ALLOWED_PROVIDERS = ["anthropic", "groq", "gemini", "openrouter"]
+ALLOWED_PROVIDERS = ["anthropic", "groq", "gemini", "openrouter", "mistral"]
 
 
 @app.route("/")
@@ -101,7 +101,6 @@ def run_pipeline(pdf_path: Path, provider: str, start_page: int, end_page, run_i
     """Exécute le pipeline complet et retourne un résumé + aperçu tabulaire."""
     csv_name = f"dataset_{run_id}.csv"
     xlsx_name = f"dataset_{run_id}.xlsx"
-    parquet_name = f"dataset_{run_id}.parquet"
     errors_path = LOG_DIR / f"invalid_entries_{run_id}.json"
     log_path = LOG_DIR / "webapp.log"
 
@@ -128,7 +127,7 @@ def run_pipeline(pdf_path: Path, provider: str, start_page: int, end_page, run_i
         all_valid.extend(report.valid_entries)
         total_issues += report.n_issues
 
-    df = builder.build(all_valid, csv_name=csv_name, xlsx_name=xlsx_name, parquet_name=parquet_name)
+    df = builder.build(all_valid, csv_name=csv_name, xlsx_name=xlsx_name)
 
     preview = df.head(50).to_dict(orient="records")
 
@@ -141,7 +140,6 @@ def run_pipeline(pdf_path: Path, provider: str, start_page: int, end_page, run_i
         "block_errors": block_errors,
         "csv_download": f"/download/{csv_name}",
         "xlsx_download": f"/download/{xlsx_name}",
-        "parquet_download": f"/download/{parquet_name}",
         "columns": list(df.columns),
         "preview_rows": preview,
         "total_rows": len(df),

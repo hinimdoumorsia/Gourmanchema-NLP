@@ -123,18 +123,29 @@ class Settings:
         )
     )
 
-    # -- OpenRouter ------------------------------------------------------------
-    # API compatible OpenAI, quota gratuit indépendant de Groq/Gemini (utile
-    # pour répartir la charge sur plusieurs fournisseurs en tier gratuit).
+    # -- OpenRouter ----------------------------------------------------------
     openrouter: LLMProviderConfig = field(
         default_factory=lambda: LLMProviderConfig(
             name="openrouter",
             api_key=os.getenv("OPENROUTER_API_KEY"),
-            model=os.getenv("OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct:free"),
+            model=os.getenv("OPENROUTER_MODEL", "google/gemini-2.5-pro"),
             base_url=os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"),
             max_tokens=_get_int("OPENROUTER_MAX_TOKENS", 8000),
             temperature=_get_float("OPENROUTER_TEMPERATURE", 0.0),
             timeout=_get_int("OPENROUTER_TIMEOUT", 60),
+        )
+    )
+
+    # -- Mistral -------------------------------------------------------------
+    mistral: LLMProviderConfig = field(
+        default_factory=lambda: LLMProviderConfig(
+            name="mistral",
+            api_key=os.getenv("MISTRAL_API_KEY"),
+            model=os.getenv("MISTRAL_MODEL", "mistral-large-latest"),
+            base_url=os.getenv("MISTRAL_BASE_URL", "https://api.mistral.ai/v1"),
+            max_tokens=_get_int("MISTRAL_MAX_TOKENS", 8000),
+            temperature=_get_float("MISTRAL_TEMPERATURE", 0.0),
+            timeout=_get_int("MISTRAL_TIMEOUT", 60),
         )
     )
 
@@ -153,6 +164,16 @@ class Settings:
     # défaut.
     secondary_engine_enabled: bool = field(
         default_factory=lambda: _get_bool("SECONDARY_ENGINE_ENABLED", True)
+    )
+    # Détection automatique du numéro de page RÉEL imprimé dans le contenu
+    # de chaque page (ex: juste après une date d'export). Contrairement à
+    # la position physique dans le fichier PDF, ce numéro survit à
+    # n'importe quel découpage/extrait du PDF d'origine -- c'est donc la
+    # source la plus fiable pour source_page. --page-offset (CLI) ne sert
+    # plus que de filet de secours pour les pages où cette détection
+    # échoue (ex: un futur dictionnaire sans cette convention d'export).
+    auto_detect_printed_page: bool = field(
+        default_factory=lambda: _get_bool("AUTO_DETECT_PRINTED_PAGE", True)
     )
 
     # -- Segmentation ---------------------------------------------------------
@@ -200,7 +221,8 @@ class Settings:
             "claude": self.anthropic,
             "groq": self.groq,
             "gemini": self.gemini,
-            "openrouter": self.openrouter,
+            "openrouter": self.openrouter,  # ← AJOUTÉ
+            "mistral": self.mistral,        # ← AJOUTÉ
         }
         if name not in mapping:
             raise ValueError(

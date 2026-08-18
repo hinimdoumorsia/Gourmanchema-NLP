@@ -116,8 +116,29 @@ def parse_args(argv: List[str] | None = None) -> argparse.Namespace:
         choices=["anthropic", "claude", "groq", "gemini", "openrouter"],
         help="Fournisseur LLM à utiliser (défaut: valeur de DEFAULT_LLM_PROVIDER dans .env).",
     )
-    parser.add_argument("--start-page", type=int, default=1, help="Première page à traiter (1-indexé).")
-    parser.add_argument("--end-page", type=int, default=None, help="Dernière page à traiter (incluse).")
+    parser.add_argument("--start-page", type=int, default=1, help="Première page à traiter (1-indexé, relatif au fichier passé en --input).")
+    parser.add_argument("--end-page", type=int, default=None, help="Dernière page à traiter (incluse, relatif au fichier passé en --input).")
+    parser.add_argument(
+        "--page-offset",
+        type=int,
+        default=0,
+        help=(
+            "Décalage de SECOURS, utilisé seulement sur les pages où la "
+            "détection automatique du numéro imprimé échoue (voir "
+            "--disable-page-autodetect). Ex: extrait qui correspond en "
+            "réalité aux pages 3-4 du livre complet -> --page-offset 2."
+        ),
+    )
+    parser.add_argument(
+        "--disable-page-autodetect",
+        action="store_true",
+        help=(
+            "Désactive la détection automatique du numéro de page imprimé "
+            "dans le contenu (activée par défaut). À utiliser seulement si "
+            "cette détection produit de faux positifs sur un autre PDF que "
+            "le dictionnaire Gourmantchéma de référence."
+        ),
+    )
     parser.add_argument(
         "--segmentation",
         default=None,
@@ -176,6 +197,12 @@ def run(args: argparse.Namespace) -> int:
     logger.info("Sortie: %s", output_csv)
     logger.info("Fournisseur LLM: %s", args.provider or settings.default_provider)
     logger.info("Segmentation: %s | Workers parallèles: %d", segmentation, workers)
+    if args.page_offset:
+        logger.info(
+            "Décalage de pagination actif : page 1 du fichier -> page %d "
+            "dans la numérotation enregistrée (source_page).",
+            1 + args.page_offset,
+        )
 
     # 1. Extraction PDF -> blocs lexicaux
     logger.info("Étape 1/4 : extraction et segmentation du PDF...")
@@ -183,6 +210,8 @@ def run(args: argparse.Namespace) -> int:
         args.input,
         start_page=args.start_page,
         end_page=args.end_page,
+        page_offset=args.page_offset,
+        auto_detect_printed_page=not args.disable_page_autodetect,
         segmentation=segmentation,
     )
     logger.info("%d blocs candidats détectés.", len(blocks))

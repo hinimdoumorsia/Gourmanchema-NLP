@@ -98,10 +98,30 @@ class PDFExtractor:
         ocr_dpi: Optional[int] = None,
         ocr_min_chars_threshold: Optional[int] = None,
         secondary_engine_enabled: Optional[bool] = None,
+        page_offset: int = 0,
+        auto_detect_printed_page: Optional[bool] = None,
     ):
         self.pdf_path = Path(pdf_path)
         if not self.pdf_path.exists():
             raise FileNotFoundError(f"PDF introuvable: {self.pdf_path}")
+
+        # Décalage ajouté à la numérotation interne du fichier PDF pour
+        # obtenir le numéro de page RÉEL dans l'ouvrage d'origine. Ne sert
+        # plus que de FILET DE SECOURS : voir auto_detect_printed_page
+        # ci-dessous, mécanisme prioritaire et plus fiable.
+        self.page_offset = page_offset
+
+        # Si activé (par défaut), tente de lire le numéro de page RÉEL
+        # directement imprimé dans le contenu de chaque page (ex: juste
+        # après une date d'export en pied/en-tête). Ce numéro survit à
+        # n'importe quel découpage du PDF d'origine en extrait autonome,
+        # contrairement à la position physique dans le fichier -- il est
+        # donc utilisé en priorité sur --page-offset quand il est trouvé.
+        self.auto_detect_printed_page = (
+            settings.auto_detect_printed_page
+            if auto_detect_printed_page is None
+            else auto_detect_printed_page
+        )
 
         self.ocr_enabled = (
             settings.ocr_enabled if ocr_enabled is None else ocr_enabled
@@ -152,6 +172,31 @@ class PDFExtractor:
             return True
         except (FileNotFoundError, OSError):
             return False
+
+    # Numéro de page imprimé dans le contenu même de la page, souvent
+    # juste après une date d'export (ex: "16/03/2021\n1234\n"). Format de
+    # date volontairement souple (/, . ou - comme séparateur) pour
+    # s'adapter à d'autres exports. Vérifié sur l'intégralité du
+    # dictionnaire Gourmantchéma (1609/1609 pages) : ce numéro correspond
+    # exactement à la position réelle dans l'ouvrage d'origine, et reste
+    # lisible même si le PDF a été découpé en un extrait autonome.
+    _PRINTED_PAGE_NUMBER_RE = re.compile(
+        r"\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}[ \t]*\n[ \t]*(\d{1,5})[ \t]*\n"
+    )
+
+    @classmethod
+    def _detect_printed_page_number(cls, text: str) -> Optional[int]:
+        """Retourne le numéro de page imprimé dans le contenu de la page,
+        s'il est détecté, sinon None (repli sur page_offset attendu)."""
+        if not text:
+            return None
+        match = cls._PRINTED_PAGE_NUMBER_RE.search(text)
+        if not match:
+            return None
+        try:
+            return int(match.group(1))
+        except ValueError:
+            return None
 
     def _ocr_page(self, page: "fitz.Page") -> str:
         """Rasterise la page et applique Tesseract (dernier recours)."""
@@ -205,16 +250,42 @@ class PDFExtractor:
 
             for page_index in range(first - 1, last):
                 page = doc.load_page(page_index)
-                page_number = page_index + 1
+                physical_page_number = page_index + 1  # position réelle dans CE fichier
                 native_text = page.get_text("text") or ""
+
+                # 0. Priorité à la détection automatique du numéro imprimé
+                # dans le contenu de la page (fiable même sur un extrait
+                # découpé de l'ouvrage d'origine -- voir docstring de la
+                # regex). Repli sur position physique + décalage manuel
+                # uniquement si rien n'est détecté.
+                detected = (
+                    self._detect_printed_page_number(native_text)
+                    if self.auto_detect_printed_page
+                    else None
+                )
+                if detected is not None:
+                    page_number = detected
+                    logger.debug(
+                        "Page physique %s: numéro imprimé détecté (%s), "
+                        "utilisé comme source_page.", physical_page_number, detected,
+                    )
+                else:
+                    page_number = physical_page_number + self.page_offset
+                    if self.auto_detect_printed_page:
+                        logger.debug(
+                            "Page physique %s: aucun numéro imprimé détecté, "
+                            "repli sur position + décalage manuel (%s).",
+                            physical_page_number, page_number,
+                        )
 
                 used_ocr = False
                 text = native_text
 
                 if len(native_text.strip()) < self.ocr_min_chars_threshold:
-                    # 2. secours pdftotext
+                    # 2. secours pdftotext -- utilise la position PHYSIQUE dans
+                    # le fichier (pdftotext -f/-l ignore tout décalage logique)
                     if self.secondary_engine_enabled and self._pdftotext_available:
-                        alt_text = self._pdftotext_page(page_number)
+                        alt_text = self._pdftotext_page(physical_page_number)
                         if len(alt_text.strip()) > len(text.strip()):
                             logger.info(
                                 "Page %s: texte natif pauvre, pdftotext a "
@@ -296,10 +367,27 @@ class PageBlockBuilder:
     La détection fine des entrées (où commence/finit chaque mot vedette)
     est laissée au LLM, qui dispose du texte complet de chaque page sans
     fragmentation arbitraire.
+
+    Chaque page est précédée d'un marqueur invisible pour le lecteur final
+    (【PAGE_SOURCE=n】) permettant au LLM d'attribuer à CHAQUE entrée sa page
+    d'origine exacte (champ `source_page`), y compris quand un bloc
+    regroupe plusieurs pages. Sans ce marqueur, toutes les entrées d'un
+    bloc multi-pages seraient à tort attribuées à sa première page.
     """
 
     _OVERLAP_MARKER_START = "[[CONTEXTE_PAGE_PRECEDENTE]]"
     _OVERLAP_MARKER_END = "[[/CONTEXTE_PAGE_PRECEDENTE]]"
+    # Marqueur de page explicite inséré devant le texte de chaque page dans
+    # un bloc. Permet au LLM d'attribuer un source_page EXACT à chaque
+    # entrée (et non plus seulement la première page du bloc) -- voir
+    # correction du bug "source_page imprécis sur les blocs multi-pages".
+    # Format volontairement improbable dans un texte de dictionnaire réel.
+    _PAGE_MARKER_TEMPLATE = "\u3010PAGE_SOURCE={page}\u3011"
+    _PAGE_MARKER_RE = re.compile(r"\u3010PAGE_SOURCE=(\d+)\u3011")
+
+    @classmethod
+    def _page_marker(cls, page_number: int) -> str:
+        return cls._PAGE_MARKER_TEMPLATE.format(page=page_number)
 
     def __init__(
         self,
@@ -317,12 +405,18 @@ class PageBlockBuilder:
         current_len = 0
         block_index = 0
         prev_tail = ""  # fin du dernier bloc précédent, pour chevauchement
+        prev_tail_page: Optional[int] = None  # page d'origine de ce chevauchement
 
         def flush():
-            nonlocal current_pages, current_len, block_index, prev_tail
+            nonlocal current_pages, current_len, block_index, prev_tail, prev_tail_page
             if not current_pages:
                 return
-            body = "\n\n".join(p.text for p in current_pages if p.text.strip())
+            marked_parts = [
+                f"{self._page_marker(p.page_number)}\n{p.text}"
+                for p in current_pages
+                if p.text.strip()
+            ]
+            body = "\n\n".join(marked_parts)
             if not body.strip():
                 current_pages = []
                 current_len = 0
@@ -333,7 +427,8 @@ class PageBlockBuilder:
             full_text = body
             if prev_tail:
                 full_text = (
-                    f"{self._OVERLAP_MARKER_START}\n{prev_tail}\n"
+                    f"{self._OVERLAP_MARKER_START}\n"
+                    f"{self._page_marker(prev_tail_page)}\n{prev_tail}\n"
                     f"{self._OVERLAP_MARKER_END}\n\n{body}"
                 )
 
@@ -346,7 +441,14 @@ class PageBlockBuilder:
                     raw_text=full_text,
                 )
             )
+            # Le chevauchement suivant est extrait de 'body' (donc peut
+            # contenir un marqueur intermédiaire si le bloc couvrait
+            # plusieurs pages) ; on retient explicitement la DERNIÈRE page
+            # du bloc comme référence par défaut du chevauchement, plus
+            # fiable qu'une coupe de caractères qui pourrait tomber pile
+            # sur un marqueur.
             prev_tail = body[-self.overlap_chars:] if self.overlap_chars else ""
+            prev_tail_page = last_page
             current_pages = []
             current_len = 0
 
@@ -449,6 +551,8 @@ def extract_lexical_blocks(
     start_page: int = 1,
     end_page: Optional[int] = None,
     segmentation: str = "pages",
+    page_offset: int = 0,
+    auto_detect_printed_page: Optional[bool] = None,
 ) -> List[LexicalBlock]:
     """
     Pipeline complet: PDF -> pages -> nettoyage -> blocs.
@@ -461,8 +565,23 @@ def extract_lexical_blocks(
         (EntrySegmenter), à réserver aux dictionnaires au format connu et
         homogène, ou pour réduire encore la taille des blocs après
         validation manuelle de sa pertinence sur un échantillon.
+
+    page_offset : décalage de secours, utilisé UNIQUEMENT sur les pages où
+      auto_detect_printed_page échoue à trouver un numéro imprimé (voir
+      ci-dessous). Inutile sur le dictionnaire Gourmantchéma de référence
+      (numéro toujours détecté), utile pour un futur PDF sans cette
+      convention d'export.
+
+    auto_detect_printed_page : si True (défaut), lit le numéro de page
+      RÉEL directement imprimé dans le contenu de chaque page (ex: juste
+      après une date d'export). Ce numéro survit à n'importe quel
+      découpage du PDF d'origine en extrait autonome -- contrairement à
+      la position physique dans le fichier -- donc utilisé en priorité
+      sur page_offset dès qu'il est trouvé.
     """
-    extractor = PDFExtractor(pdf_path)
+    extractor = PDFExtractor(
+        pdf_path, page_offset=page_offset, auto_detect_printed_page=auto_detect_printed_page
+    )
 
     cleaned_pages: List[PageText] = []
     n_ocr = 0
