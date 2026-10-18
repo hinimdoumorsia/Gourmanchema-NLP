@@ -2,11 +2,15 @@
 
 ## Présentation du projet
 
-**GulMuLLM Dictionary Extractor V2** est un projet consacré à l'extraction, au nettoyage et à la structuration de données lexicales issues de dictionnaires de langue **Gourmanchema**, à partir de documents PDF.
+Le **Gourmanchema**, également appelé *Gourmanchéma* ou *Gulmancema*, est une langue de la famille des langues gur, parlée par plusieurs millions de personnes dans différentes régions d'Afrique de l'Ouest, notamment au Burkina Faso, au Niger, au Bénin et au Togo. Malgré son importance linguistique et culturelle, cette langue reste peu représentée dans les corpus numériques et les ressources disponibles pour le traitement automatique des langues (*Natural Language Processing — NLP*) et l'entraînement des grands modèles de langage (*Large Language Models — LLM*).
 
-Ce projet s'inscrit dans le domaine du traitement automatique des langues (*Natural Language Processing — NLP*) et vise à contribuer au développement de ressources linguistiques numériques pour les langues africaines à faibles ressources, encore peu représentées dans les corpus et les technologies d'intelligence artificielle.
+Le manque de données linguistiques numériques structurées constitue un obstacle au développement de modèles capables de comprendre, de traiter et de générer du contenu en Gourmanchema. La constitution de ressources lexicales exploitables représente donc une étape essentielle pour favoriser son intégration dans les technologies d'intelligence artificielle.
 
-Le **Gourmanchema**, également appelé *Gourmanchéma* ou *Gulmancema*, est une langue de la famille des langues gur, parlée notamment dans l'est du Burkina Faso et dans les régions voisines. La numérisation et la structuration de ses ressources lexicales constituent une étape importante pour faciliter sa documentation, sa préservation et son intégration progressive dans les technologies linguistiques modernes.
+**GulMuLLM Dictionary Extractor V2** est un projet visant à répondre à ce besoin en développant un pipeline automatisé d'extraction et de préparation de données lexicales à partir de dictionnaires Gourmanchema au format PDF. L'objectif est de transformer ces documents en fichiers structurés, notamment au format Excel (XLSX) et CSV, afin de rendre leur contenu plus facilement exploitable par des outils informatiques et des modèles de langage.
+
+Le pipeline est conçu pour extraire le texte des dictionnaires, nettoyer et segmenter les entrées lexicales, puis préparer progressivement les données en vue de leur structuration et de leur validation. À terme, ces ressources pourront contribuer à la constitution de corpus linguistiques et de jeux de données destinés à l'entraînement, à l'évaluation et au *fine-tuning* de grands modèles de langage adaptés au Gourmanchema.
+
+Ce projet s'inscrit ainsi dans une démarche de valorisation des langues africaines à faibles ressources, en facilitant la transformation de documents linguistiques existants en données numériques structurées, réutilisables pour la recherche linguistique et le développement de technologies NLP.
 
 ## Objectif du projet
 
