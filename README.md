@@ -1,4 +1,4 @@
-# GulMuLLM Dictionary Extractor V2 — Extraction et préparation de données lexicales Gourmanchema pour les LLM
+# Extraction et préparation de données lexicales Gourmanchema pour les LLM
 
 ## Présentation du projet
 
