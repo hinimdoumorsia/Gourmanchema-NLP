@@ -6,7 +6,7 @@ Le **Gourmanchema**, également appelé *Gourmanchéma* ou *Gulmancema*, est une
 
 Le manque de données linguistiques numériques structurées constitue un obstacle au développement de modèles capables de comprendre, de traiter et de générer du contenu en Gourmanchema. La constitution de ressources lexicales exploitables représente donc une étape essentielle pour favoriser son intégration dans les technologies d'intelligence artificielle.
 
-**GulMuLLM Dictionary Extractor V2** est un projet visant à répondre à ce besoin en développant un pipeline automatisé d'extraction et de préparation de données lexicales à partir de dictionnaires Gourmanchema au format PDF. L'objectif est de transformer ces documents en fichiers structurés, notamment au format Excel (XLSX) et CSV, afin de rendre leur contenu plus facilement exploitable par des outils informatiques et des modèles de langage.
+**GulMuLLM ** est un projet visant à répondre à ce besoin en développant un pipeline automatisé d'extraction et de préparation de données lexicales à partir de dictionnaires Gourmanchema au format PDF. L'objectif est de transformer ces documents en fichiers structurés, notamment au format Excel (XLSX) et CSV, afin de rendre leur contenu plus facilement exploitable par des outils informatiques et des modèles de langage.
 
 Le pipeline est conçu pour extraire le texte des dictionnaires, nettoyer et segmenter les entrées lexicales, puis préparer progressivement les données en vue de leur structuration et de leur validation. À terme, ces ressources pourront contribuer à la constitution de corpus linguistiques et de jeux de données destinés à l'entraînement, à l'évaluation et au *fine-tuning* de grands modèles de langage adaptés au Gourmanchema.
 
@@ -41,7 +41,7 @@ Le pipeline est conçu pour traiter progressivement les différentes étapes de 
 
 L'approche privilégie une préparation des données aussi fidèle que possible au contenu des sources, car la conservation des formes lexicales et des caractères spécifiques est essentielle pour les langues disposant de ressources numériques limitées.
 
-## 🎥 Démonstration
+##  Démonstration
 
 **GulMuLLM Dictionary Extractor V2** propose un pipeline automatisé permettant d'extraire et de préparer les entrées lexicales de dictionnaires Gourmanchema au format PDF.
 
