@@ -74,11 +74,6 @@ Ce que contient cette version :
 - `tests/test_segmenter.py` — 8 tests, tous verts, basés sur un extrait réel
   du dictionnaire (`tests/fixtures/sample_extract.txt`).
 
-**⚠️ Aucun PDF réel n'a encore été testé** : l'extrait fourni était du texte
-collé dans le message, pas un fichier PDF. Pour valider `pdf_extractor.py`
-en conditions réelles (détection natif/scanné, OCR), il faut uploader un
-vrai fichier `.pdf` du corpus (ex: `partie_004.pdf`).
-
 ## Lancer les tests
 
 ```bash
@@ -86,36 +81,3 @@ pip install -r requirements.txt --break-system-packages
 python3 -m pytest tests/ -v
 ```
 
-## Tester le segmenteur sur un texte
-
-```bash
-python3 backend/services/segmenter.py tests/fixtures/sample_extract.txt
-```
-
-## Prochaines phases (non commencées)
-
-- Phase 2 : chunking des entrées segmentées en batches configurables pour le LLM
-- Phase 3 : extraction structurée via LLM (schéma JSON `{gourmanchema, francais, ...}`)
-- Phase 4 : `GroqProvider` (fournisseur par défaut)
-- Phase 5 : `MistralProvider`, `AnthropicProvider`, `OpenAIProvider` via l'interface `LLMProvider` commune
-- Phase 6 : validation + déduplication
-- Phase 7 : export CSV / XLSX
-- Phase 8 : API FastAPI (`/upload`, `/extract`, `/status/{job_id}`, `/download/...`)
-- Phase 9 : frontend (upload, choix du fournisseur, barre de progression)
-- Phase 10 : test bout-en-bout sur le PDF réel
-
-## Structure
-
-```
-dictionary-extractor/
-├── backend/
-│   └── services/
-│       ├── pdf_extractor.py   # PDF -> texte (natif + OCR)
-│       ├── cleaner.py         # normalisation sans perte linguistique
-│       └── segmenter.py       # texte -> entrées candidates
-├── tests/
-│   ├── fixtures/sample_extract.txt
-│   └── test_segmenter.py
-├── requirements.txt
-└── .env.example
-```
