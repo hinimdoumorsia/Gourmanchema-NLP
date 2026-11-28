@@ -2,6 +2,8 @@
 
 ## Présentation du projet
 
+![Gourmanchema-NLP](image/gourmenthemaimage.png)
+
 Le **Gourmanchema**, également appelé *Gourmanchéma* ou *Gulmancema*, est une langue de la famille des langues gur, parlée par plusieurs millions de personnes dans différentes régions d'Afrique de l'Ouest, notamment au Burkina Faso, au Niger, au Bénin et au Togo. Malgré son importance linguistique et culturelle, cette langue reste peu représentée dans les corpus numériques et les ressources disponibles pour le traitement automatique des langues (*Natural Language Processing — NLP*) et l'entraînement des grands modèles de langage (*Large Language Models — LLM*).
 
 Le manque de données linguistiques numériques structurées constitue un obstacle au développement de modèles capables de comprendre, de traiter et de générer du contenu en Gourmanchema. La constitution de ressources lexicales exploitables représente donc une étape essentielle pour favoriser son intégration dans les technologies d'intelligence artificielle.
