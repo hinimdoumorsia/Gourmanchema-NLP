@@ -4,82 +4,18 @@
 
 ![Gourmanchema-NLP](image/gourmenthemaimage.png)
 
-Le **Gourmanchema**, également appelé *Gourmanchéma* ou *Gulmancema*, est une langue de la famille des langues gur, parlée par plusieurs millions de personnes dans différentes régions d'Afrique de l'Ouest, notamment au Burkina Faso, au Niger, au Bénin et au Togo. Malgré son importance linguistique et culturelle, cette langue reste peu représentée dans les corpus numériques et les ressources disponibles pour le traitement automatique des langues (*Natural Language Processing — NLP*) et l'entraînement des grands modèles de langage (*Large Language Models — LLM*).
+Le **Gourmanchéma (Gulmancema, ISO 639-3 : gux)** est une langue de la famille Niger-Congo, branche Gur, parlée principalement au Burkina Faso, au Niger, au Bénin et au Togo. Malgré son importance linguistique et culturelle, elle demeure très peu représentée dans les ressources numériques et les grands modèles de langage (Large Language Models — LLMs). Cette situation illustre les inégalités persistantes dans le développement des technologies d'intelligence artificielle pour les langues africaines à faibles ressources. À titre d'exemple, **NLLB-200**, le modèle multilingue de Meta, prend en charge 200 langues, dont 55 langues africaines, soit 27,5 % de son inventaire linguistique. Cependant, le Gourmanchéma ne figure pas dans sa liste officielle de langues prises en charge. D'autres modèles multilingues, comme **mT5**, **Aya Expanse** et les modèles de la famille **Qwen**, présentent également des niveaux de couverture linguistique variables. Des expérimentations récentes d'adaptation de Qwen3 au Mooré intègrent quelques ressources en Gulmancema, mais cela ne constitue pas encore une solution linguistique complète et spécifiquement développée pour cette langue.
 
-Le manque de données linguistiques numériques structurées constitue un obstacle au développement de modèles capables de comprendre, de traiter et de générer du contenu en Gourmanchema. La constitution de ressources lexicales exploitables représente donc une étape essentielle pour favoriser son intégration dans les technologies d'intelligence artificielle.
+**Gourmanchema-NLP** a pour ambition de contribuer à combler cette lacune en construisant un vaste corpus linguistique numérique, diversifié, structuré et de haute qualité pour le Gourmanchéma. Le projet repose sur la collecte de données provenant de sources multiples : dictionnaires, ouvrages, documents éducatifs, publications, textes culturels, transcriptions de conversations, ressources audiovisuelles et contributions de locuteurs natifs. Ces données seront progressivement extraites, nettoyées, normalisées, dédupliquées, annotées et validées avec la participation de locuteurs et de personnes maîtrisant la langue. L'objectif n'est pas uniquement de constituer une base de données lexicales, mais de développer un véritable écosystème de données permettant de couvrir différents usages, registres, contextes et expressions de la langue. À terme, ce corpus servira de fondation à l'entraînement, au continued pretraining et à l'adaptation par fine-tuning de grands modèles de langage existants, afin de développer des modèles capables de comprendre, générer, traduire et traiter efficacement le Gourmanchéma. Le projet vise ainsi à faire passer cette langue d'une faible représentation numérique à une présence réelle dans les technologies modernes d'intelligence artificielle.
 
-**GulMuLLM** est un projet visant à répondre à ce besoin en développant un pipeline automatisé d'extraction et de préparation de données lexicales à partir de dictionnaires Gourmanchema au format PDF. L'objectif est de transformer ces documents en fichiers structurés, notamment au format Excel (XLSX) et CSV, afin de rendre leur contenu plus facilement exploitable par des outils informatiques et des modèles de langage.
+## Objectifs scientifiques et techniques
 
-Le pipeline est conçu pour extraire le texte des dictionnaires, nettoyer et segmenter les entrées lexicales, puis préparer progressivement les données en vue de leur structuration et de leur validation. À terme, ces ressources pourront contribuer à la constitution de corpus linguistiques et de jeux de données destinés à l'entraînement, à l'évaluation et au *fine-tuning* de grands modèles de langage adaptés au Gourmanchema.
+- Construire un corpus Gourmanchéma de grande ampleur à partir de sources multiples et complémentaires.
+- Développer des pipelines automatisés d'extraction, de nettoyage, de normalisation et de structuration des données.
+- Impliquer des locuteurs natifs dans la vérification, l'annotation et la validation linguistique.
+- Constituer des jeux de données adaptés à différentes tâches NLP : traduction, classification, génération et compréhension de texte.
+- Étudier l'adaptation de modèles multilingues existants par continued pretraining et fine-tuning.
+- Développer et évaluer des modèles de langage spécifiquement adaptés au Gourmanchéma.
+- Mettre progressivement à disposition des ressources, des benchmarks et des modèles réutilisables pour la recherche et les applications d'IA.
 
-Ce projet s'inscrit ainsi dans une démarche de valorisation des langues africaines à faibles ressources, en facilitant la transformation de documents linguistiques existants en données numériques structurées, réutilisables pour la recherche linguistique et le développement de technologies NLP.
-
-## Objectif du projet
-
-L'objectif principal de ce dépôt est de transformer des dictionnaires Gourmanchema au format PDF en **données lexicales structurées, nettoyées et réutilisables**, destinées à la recherche linguistique et au développement de systèmes de traitement automatique des langues.
-
-Les dictionnaires constituent des sources précieuses d'informations linguistiques, mais leur format documentaire ne permet pas toujours une exploitation directe dans les applications informatiques. Il est donc nécessaire d'extraire leur contenu, de le nettoyer, de le segmenter et de l'organiser dans des formats adaptés au traitement automatique.
-
-Ce projet vise ainsi à construire progressivement un pipeline automatisé permettant de passer de documents PDF à des données lexicales exploitables par des outils de recherche, des applications NLP et des grands modèles de langage (*Large Language Models — LLM*).
-
-Les données préparées pourront notamment contribuer à :
-
-- La constitution de lexiques numériques Gourmanchema.
-- La création de corpus linguistiques structurés.
-- L'analyse et l'exploitation automatique des entrées lexicales.
-- La préparation de jeux de données destinés à l'entraînement et à l'évaluation de modèles de langage.
-- L'adaptation de modèles existants aux langues à faibles ressources, notamment par le *fine-tuning*, lorsque la quantité et la qualité des données le permettent.
-- Le développement futur d'outils linguistiques pour la documentation, la recherche lexicale et les applications multilingues.
-
-## Fonctionnalités et approche technique
-
-Le pipeline est conçu pour traiter progressivement les différentes étapes de préparation des données :
-
-- **Extraction PDF :** lecture des documents page par page avec PyMuPDF et possibilité de recourir à un moteur OCR pour les pages contenant des images de texte.
-- **Nettoyage du texte :** normalisation des espaces et traitement des anomalies documentaires, tout en préservant les caractères linguistiques importants, notamment les diacritiques.
-- **Segmentation lexicale :** identification des entrées candidates, gestion des continuations et des renvois, et prise en compte de la structure des dictionnaires.
-- **Préparation des données pour les LLM :** objectif des phases ultérieures, consistant à transformer les entrées candidates en enregistrements structurés à l'aide de modèles de langage.
-- **Structuration et exportation :** objectif à terme, avec validation des données et production de formats réutilisables tels que JSON, CSV et XLSX.
-
-L'approche privilégie une préparation des données aussi fidèle que possible au contenu des sources, car la conservation des formes lexicales et des caractères spécifiques est essentielle pour les langues disposant de ressources numériques limitées.
-
-##  Démonstration
-
-**GulMuLLM Dictionary Extractor V2** propose un pipeline automatisé permettant d'extraire et de préparer les entrées lexicales de dictionnaires Gourmanchema au format PDF.
-
-La démonstration ci-dessous présente le fonctionnement de l'outil, depuis le traitement du document jusqu'aux premières étapes d'extraction, de nettoyage et de segmentation du texte.
-
-Cette version se concentre sur la première phase du pipeline. L'intégration des grands modèles de langage pour la structuration des entrées, la validation des données et la génération de fichiers exploitables sera développée progressivement.
-
-<!-- Remplacer le chemin ci-dessous par celui du GIF de démonstration présent dans le dépôt. -->
-![Démonstration de GulMuLLM Dictionary Extractor V2](image/demo.gif)
-
-<p align="center">
-  <img src="image/mon-demo.gif" alt="Démonstration de GulMuLLM Dictionary Extractor V2" width="900">
-</p>
-
-## État actuel : Phase 1 terminée
-
-Ce que contient cette version :
-
-- `backend/services/pdf_extractor.py` — analyse un PDF page par page avec
-  PyMuPDF, détecte les pages sans texte natif exploitable et bascule
-  automatiquement sur OCR (Tesseract, branchable) si un moteur est fourni.
-- `backend/services/cleaner.py` — normalise les espaces, retire les numéros
-  de page isolés, **ne supprime jamais** de caractère linguistique
-  (diacritiques, `4`, etc.) ; se contente de signaler les anomalies
-  suspectes pour revue en aval.
-- `backend/services/segmenter.py` — découpe le texte nettoyé en entrées
-  candidates, en gérant les cas difficiles du corpus : plusieurs sens pour
-  un même lemme sur des lignes consécutives, renvois/continuations sans
-  nouveau lemme, en-têtes de section alphabétique à ignorer.
-- `tests/test_segmenter.py` — 8 tests, tous verts, basés sur un extrait réel
-  du dictionnaire (`tests/fixtures/sample_extract.txt`).
-
-## Lancer les tests
-
-```bash
-pip install -r requirements.txt --break-system-packages
-python3 -m pytest tests/ -v
-```
-
+**Vision à long terme :** construire une infrastructure linguistique et technologique durable permettant au Gourmanchéma de disposer de ses propres ressources numériques, corpus de référence et modèles d'intelligence artificielle.
